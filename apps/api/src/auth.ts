@@ -87,3 +87,21 @@ export async function save(db: Pool, userId: string, p: Profile) {
     ],
   );
 }
+
+// A short-lived capability for one authenticated chat turn. Never sent to the browser or model.
+export async function chatToken(db: Pool, userId: string) {
+  const token = randomBytes(32).toString("base64url");
+  const hash = digest(token);
+  const row = (
+    await db.query(
+      `insert into mcp_tokens(digest,owner_id,expires_at)
+ select $1,id,now()+interval '2 minutes' from profiles where subject=$2 returning owner_id`,
+      [hash, "web:" + userId],
+    )
+  ).rows[0];
+  if (!row) throw Error("NOT_FOUND");
+  return {
+    token,
+    revoke: () => db.query("delete from mcp_tokens where digest=$1", [hash]),
+  };
+}

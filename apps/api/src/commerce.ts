@@ -72,6 +72,15 @@ export function edit(db: Pool, owner: string, input: z.infer<typeof editCart>) {
     let c = await current(t, owner);
     if (input.version !== undefined && input.version !== (c?.version ?? 0))
       throw Error("CART_CHANGED");
+    if (input.replaceDishId) {
+      if (!c || !input.quantity || input.replaceDishId === input.dishId)
+        throw Error("CART_CHANGED");
+      const old = await t.query(
+        "delete from cart_lines where cart_id=$1 and dish_id=$2",
+        [c.id, input.replaceDishId],
+      );
+      if (!old.rowCount) throw Error("CART_CHANGED");
+    }
     if (!input.quantity) {
       if (!c) return readCart(t, owner);
       const removed = await t.query(

@@ -70,6 +70,13 @@ export const results = z.object({
 export type Results = z.infer<typeof results>;
 
 export const editCart = z.strictObject({
+  replaceDishId: z
+    .string()
+    .regex(/^D\d{4}$/)
+    .optional()
+    .describe(
+      "Existing cart line to replace in the same transaction. Use a positive quantity.",
+    ),
   dishId: z.string().regex(/^D\d{4}$/),
   quantity: z
     .int()

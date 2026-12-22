@@ -1,3 +1,4 @@
+import { Chat } from "./Chat.js";
 import { useState, type FormEvent } from "react";
 import { createRoot } from "react-dom/client";
 import {
@@ -435,6 +436,7 @@ function Discover({ p }: { p: Profile }) {
       <h1>
         What's <em>cooking?</em>
       </h1>
+      <Chat />
       <form
         className="filters"
         onSubmit={(e) => {

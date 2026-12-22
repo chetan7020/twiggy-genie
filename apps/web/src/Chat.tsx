@@ -1,0 +1,155 @@
+import { useEffect, useRef, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+
+type Exchange = { message: string; reply: string; tools: string[] };
+export function Chat() {
+  const cache = useQueryClient();
+  const [messages, set] = useState<Exchange[]>([]);
+  const [mode, label] = useState("");
+  const [turn, next] = useState<string>();
+  const [busy, wait] = useState(false);
+  const [draft, type] = useState("");
+  const log = useRef<HTMLDivElement>(null);
+  const active = useRef<AbortController | null>(null);
+  useEffect(() => () => active.current?.abort(), []);
+  useEffect(() => {
+    if (log.current) log.current.scrollTop = log.current.scrollHeight;
+  }, [messages]);
+  async function send(message: string) {
+    if (!message.trim() || busy) return;
+    const controller = new AbortController();
+    active.current = controller;
+    wait(true);
+    type("");
+    next(undefined);
+    const current: Exchange = { message, reply: "", tools: [] };
+    const paint = () =>
+      set([...messages.slice(-19), { ...current, tools: [...current.tools] }]);
+    paint();
+    try {
+      const r = await fetch("/api/chat", {
+        method: "POST",
+        body: JSON.stringify({ message, turn }),
+        headers: { "Content-Type": "application/json" },
+        signal: controller.signal,
+      });
+      if (!r.ok || !r.body)
+        throw Error(
+          r.status === 409
+            ? "Chat expired. Ask for a fresh preview."
+            : r.status === 429
+              ? "Please wait a minute and try again."
+              : "Unable to reach Genie.",
+        );
+      const reader = r.body.pipeThrough(new TextDecoderStream()).getReader();
+      let buffer = "",
+        finished = false;
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buffer += value;
+        const lines = buffer.split("\n");
+        buffer = lines.pop() ?? "";
+        for (const line of lines) {
+          if (!line) continue;
+          const event = JSON.parse(line);
+          if (event.type === "mode") label(event.mode);
+          if (event.type === "tool")
+            current.tools.push(event.name.replaceAll("_", " "));
+          if (event.type === "delta") current.reply += event.text;
+          if (event.type === "done") {
+            current.reply = event.text;
+            next(event.turn);
+            finished = true;
+          }
+          if (event.type === "error") {
+            current.reply = event.text;
+            finished = true;
+          }
+          paint();
+        }
+      }
+      if (!finished)
+        throw Error("Chat interrupted. Check your cart before trying again.");
+    } catch (e) {
+      if (!controller.signal.aborted) {
+        current.reply = e instanceof Error ? e.message : "Chat failed.";
+        paint();
+      }
+    } finally {
+      if (!controller.signal.aborted) {
+        await Promise.all(
+          ["cart", "orders"].map((key) =>
+            cache.invalidateQueries({ queryKey: [key] }),
+          ),
+        );
+        wait(false);
+      }
+    }
+  }
+  return (
+    <section className="genie" aria-label="Genie chat">
+      <div className="chatTitle">
+        <b>✦ Ask Genie</b>
+        <small>{mode}</small>
+        {messages.length > 0 && (
+          <button
+            className="link"
+            disabled={busy}
+            onClick={() => {
+              set([]);
+              next(undefined);
+              type("");
+            }}
+          >
+            New chat
+          </button>
+        )}
+      </div>
+      {!messages.length ? (
+        <div className="prompts">
+          {[
+            "Find paneer",
+            "Spicy under ₹300 in 30 minutes",
+            "Show my cart",
+          ].map((q) => (
+            <button key={q} onClick={() => send(q)}>
+              {q}
+            </button>
+          ))}
+        </div>
+      ) : (
+        <div className="log" role="log" ref={log}>
+          {messages.map((m, i) => (
+            <div key={i}>
+              <div className="human">{m.message}</div>
+              {!!m.tools.length && (
+                <div className="trace">
+                  {m.tools.map((t, j) => (
+                    <span key={j}>{t}</span>
+                  ))}
+                </div>
+              )}
+              <div className="answer">{m.reply || "Working…"}</div>
+            </div>
+          ))}
+        </div>
+      )}
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          void send(draft.trim());
+        }}
+      >
+        <input
+          aria-label="Message Genie"
+          placeholder="What are you craving?"
+          maxLength={700}
+          value={draft}
+          onChange={(e) => type(e.target.value)}
+        />
+        <button disabled={busy || !draft.trim()}>Send</button>
+      </form>
+    </section>
+  );
+}

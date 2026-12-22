@@ -4,6 +4,9 @@
 flowchart TD
   UI[React and TanStack Query] --> HTTP[Express REST routes]
   HTTP --> S[Better Auth session]
+  UI --> Chat[Authenticated chat]
+  Chat --> Agent[Genie host and LangChain]
+  Agent --> MCP
   Client[MCP client] --> MCP[Streamable HTTP]
   MCP --> T[Bearer token lookup]
   T --> D[Discovery service]
@@ -28,7 +31,7 @@ Each restaurant has many dishes. A profile owns carts, each tied to one restaura
 - Return dish rows with restaurant IDs so one result meets every constraint. A restaurant can appear more than once. A menu contains up to the dataset's 25 dishes.
 - Filter closed stores using is_open. Use restaurant ratings. Exclude listed allergens, respect diet and cap dish prices at the profile budget. Explicit priceBelowRupees is exclusive. Checkout checks the total separately.
 - Add prep time to straight-line travel at an assumed 25 km/h, rounding travel up to minutes. Without coordinates use the mean restaurant location in the city and flag estimatedLocation. The app does not geocode addresses.
-- Keep raw restaurant descriptions out of the results. Treat all returned text as untrusted when implementing Genie.
+- Keep raw restaurant descriptions out of the results. Treat all returned text as untrusted in Genie.
 
 ## Commerce interface
 
@@ -51,8 +54,18 @@ GET /api/orders lists the last five orders. The cart accepts one restaurant at a
 
 The server checks ownership, expiry, version, restaurant availability, diet, allergens, budget, prices and delivery details. A successful retry returns the existing order. A different preview cannot create another order for a retired cart.
 
-The web UI has explicit confirmation buttons. For MCP, the calling host is responsible for asking the human. A placement request with the preview ID represents that host's approval. Above ₹2,000 the first request records a receipt, and the client must return it with the preview ID on a second request. The server enforces separate calls and bound IDs. It cannot prove a person replied yes in an external chat. Genie must gate placement on new user replies when integrated.
+The web UI has explicit confirmation buttons. For MCP, the calling host is responsible for asking the human. A placement request with the preview ID represents that host's approval. Above ₹2,000 the first request records a receipt, and the client must return it with the preview ID on a second request. The server enforces separate calls and bound IDs. It cannot prove a person replied yes in an external chat. Genie requires a fresh standalone approval reply for each step.
 
 ## Simulation
 
 Orders advance every 30 seconds through PLACED, ACCEPTED, PREPARING, OUT_FOR_DELIVERY and DELIVERED. These demo intervals and the cancellation cutoff at PREPARING are product choices. A five-second worker and tracking requests use PostgreSQL time to catch up missing events after downtime. A row lock protects each transition and cancellation. Repeated cancellation returns the same cancelled order.
+
+## Genie chat
+
+POST /api/chat accepts a user message and an optional single-use turn identifier. The React client reads newline-delimited JSON as it arrives. Mode, tool names, model text, final text and errors have distinct event types. The cart and recent orders refresh after each turn.
+
+The host resolves the web session, creates a two-minute token for the same profile and connects the official SDK client to /mcp. The token is revoked at the end of the turn. Dynamic discovery supplies input schemas to LangChain createAgent. Only search, menu, cart reads, cart edits and preview requests are exposed to the model. The host renders previews from MCP results, keeps confirmation IDs server-side and handles placement and cancellation outside the model loop. It checks the next user message before executing either action. A swap can pass replaceDishId to add_to_cart so a failed edit rolls back the old line too.
+
+The conversation keeps six exchanges and up to eight recent options in process memory. A random turn handle is bound to the web user and consumed before work begins. Handles expire after 20 minutes. The single-process cache limits active conversations to 2,000. Refreshing the page or restarting the server loses chat context. Multiple replicas would need shared storage with atomic turn consumption. PostgreSQL remains authoritative for orders, cart versions and the five-minute preview expiry.
+
+Restaurant descriptions stay out of tool output. Catalogue text is treated as data. Model safety and interpretation of temporary preferences still need adversarial evaluation. The fallback recognizes a small English vocabulary and common edits. It is intended for local smoke tests.

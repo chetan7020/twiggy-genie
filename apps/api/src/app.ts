@@ -1,3 +1,4 @@
+import { genie } from "./genie.js";
 import { registerOrdering, commerceRoutes } from "./ordering.js";
 import { knownError } from "./commerce.js";
 import express from "express";
@@ -133,6 +134,15 @@ export function createApp(db: Pool, origin: string, secret: string) {
     }
     res.json(await discover(db, p, search.parse(input)));
   });
+  app.post(
+    "/api/chat",
+    rateLimit({
+      windowMs: 60000,
+      limit: 30,
+      keyGenerator: (_, res) => res.locals.uid,
+    }),
+    genie(db, origin),
+  );
   app.use("/api", commerceRoutes(db));
   app.use(
     express.static(fileURLToPath(new URL("../../web/dist", import.meta.url))),

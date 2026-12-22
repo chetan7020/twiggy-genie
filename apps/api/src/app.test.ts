@@ -317,3 +317,218 @@ test("direct MCP calls enforce diet, allergens, budget, expiry and removal", asy
     await client.close();
   }
 });
+
+import { vi } from "vitest";
+async function webUser() {
+  const signup = await post("/api/auth/sign-up/email", {
+    name: "Chat test",
+    email: randomUUID() + "@example.org",
+    password: randomUUID(),
+  });
+  const cookie = signup.headers
+    .getSetCookie()
+    .map((x) => x.split(";")[0])
+    .join("; ");
+  expect(
+    (
+      await post(
+        "/api/profile",
+        {
+          ...profile,
+          address: "Main Road",
+          lat: null,
+          lng: null,
+          budget: 5000,
+        },
+        cookie,
+        "PUT",
+      )
+    ).status,
+  ).toBe(200);
+  return cookie;
+}
+async function chat(cookie: string, message: string, turn?: string) {
+  const r = await post("/api/chat", { message, turn }, cookie);
+  expect(r.status).toBe(200);
+  const events = (await r.text())
+    .trim()
+    .split("\n")
+    .map((line) => JSON.parse(line));
+  const last = events.at(-1);
+  expect(last.type, JSON.stringify(events)).toBe("done");
+  return { events, turn: last.turn, text: last.text as string };
+}
+test("chat uses authenticated MCP, edits quantities and consumes each approval once", async () => {
+  vi.stubEnv("OPENAI_API_KEY", "");
+  try {
+    const user = await webUser(),
+      other = await webUser();
+    const find = await chat(user, "paneer");
+    expect(find.events).toContainEqual({
+      type: "tool",
+      name: "search_restaurants",
+    });
+    const add = await chat(user, "add 1", find.turn);
+    expect(add.text).toContain("Reply yes");
+    const two = await chat(user, "make it two", add.turn);
+    expect(two.text).toContain("2 ×");
+    expect(
+      (await post("/api/chat", { message: "yes", turn: add.turn }, user))
+        .status,
+    ).toBe(409);
+    expect(
+      (await post("/api/chat", { message: "yes", turn: two.turn }, other))
+        .status,
+    ).toBe(409);
+    const decline = await chat(user, "no", two.turn);
+    expect((await chat(user, "yes", decline.turn)).text).toContain(
+      "no active preview",
+    );
+    const big = await chat(user, "make it 10");
+    expect(big.text).toContain("₹2280");
+    const confirm = await chat(user, "yes", big.turn);
+    expect(confirm.text).toContain("yes again");
+    expect(
+      (await post("/api/chat", { message: "yes", turn: big.turn }, user))
+        .status,
+    ).toBe(409);
+    const placed = await chat(user, "yes", confirm.turn);
+    expect(placed.text).toContain("Order placed");
+    const track = await chat(user, "track my order", placed.turn);
+    expect(track.text).toContain("PLACED");
+    const cancel = await chat(user, "cancel it", track.turn);
+    expect((await chat(user, "yes", cancel.turn)).text).toContain("cancelled");
+    expect(
+      (
+        await db.query(
+          "select count(*)::int n from mcp_tokens t join profiles p on t.owner_id=p.id where p.subject like 'web:%'",
+        )
+      ).rows[0].n,
+    ).toBe(0);
+  } finally {
+    vi.unstubAllEnvs();
+  }
+}, 20000);
+test("LangChain consumes streamed provider tool calls and hides privileged actions", async () => {
+  const exposed: string[] = [];
+  let addId = "";
+  const mock = createServer(async (req, res) => {
+    let raw = "";
+    for await (const data of req) raw += data;
+    const body = JSON.parse(raw);
+    exposed.push(
+      ...body.tools.map((t: { function: { name: string } }) => t.function.name),
+    );
+    const toolResult = body.messages.at(-1).role === "tool";
+    res.writeHead(200, { "Content-Type": "text/event-stream" });
+    const write = (delta: object, finish_reason: string | null = null) =>
+      res.write(
+        "data: " +
+          JSON.stringify({
+            id: "chatcmpl-test",
+            object: "chat.completion.chunk",
+            created: 1,
+            model: "test",
+            choices: [{ index: 0, delta, finish_reason }],
+          }) +
+          "\n\n",
+      );
+    if (toolResult) {
+      write({ role: "assistant", content: "Which " });
+      write({ content: "one?" });
+    } else
+      write({
+        role: "assistant",
+        tool_calls: [
+          {
+            index: 0,
+            id: "call_1",
+            type: "function",
+            function: addId
+              ? {
+                  name: "add_to_cart",
+                  arguments: JSON.stringify({ dishId: addId, quantity: 1 }),
+                }
+              : { name: "search_restaurants", arguments: '{"query":"paneer"}' },
+          },
+        ],
+      });
+    write({}, toolResult ? "stop" : "tool_calls");
+    res.end("data: [DONE]\n\n");
+  });
+  mock.listen(0, "127.0.0.1");
+  await once(mock, "listening");
+  const address = mock.address();
+  if (!address || typeof address === "string") throw Error("Missing port");
+  vi.stubEnv("OPENAI_BASE_URL", "http://127.0.0.1:" + address.port + "/v1");
+  vi.stubEnv("OPENAI_API_KEY", "local-test");
+  try {
+    const user = await webUser();
+    const reply = await chat(user, "show paneer");
+    expect(reply.events).toContainEqual({
+      type: "tool",
+      name: "search_restaurants",
+    });
+    expect(
+      reply.events.filter((e) => e.type === "delta").length,
+    ).toBeGreaterThan(0);
+    expect(reply.text).toBe("Which one?");
+    expect(exposed).toContain("add_to_cart");
+    expect(exposed).not.toContain("place_order");
+    expect(exposed).not.toContain("cancel_order");
+    addId = (
+      await db.query(
+        "select d.id from dishes d join restaurants r on r.id=d.restaurant_id where r.city='Pune' and r.is_open and d.name ilike '%paneer%' and d.veg_type='veg' and not ('peanut'=any(d.allergens)) limit 1",
+      )
+    ).rows[0].id;
+    const preview = await chat(user, "add it", reply.turn);
+    expect(preview.events).toContainEqual({
+      type: "tool",
+      name: "add_to_cart",
+    });
+    expect(preview.events).toContainEqual({
+      type: "tool",
+      name: "preview_order",
+    });
+    expect(preview.text).toContain("Reply yes or no");
+    expect(preview.events).not.toContainEqual({
+      type: "tool",
+      name: "place_order",
+    });
+    expect((await chat(user, "yes", preview.turn)).text).toContain(
+      "Order placed",
+    );
+  } finally {
+    vi.unstubAllEnvs();
+    mock.close();
+  }
+}, 20000);
+
+test("a failed swap restores the original cart and a valid swap uses one version", async () => {
+  const { client, call, dish } = await connect();
+  try {
+    const before = cartResult.parse(
+      await call("add_to_cart", { dishId: dish.dishId }),
+    );
+    const swap = {
+      replaceDishId: dish.dishId,
+      version: before.version,
+      quantity: 1,
+    };
+    await expect(
+      call("add_to_cart", { ...swap, dishId: "D9999" }),
+    ).rejects.toThrow("NOT_FOUND");
+    expect(await call("view_cart")).toEqual(before);
+    const menu = results.parse(
+      await call("get_menu", { restaurantId: dish.restaurantId }),
+    );
+    const replacement = menu.items.find((i) => i.dishId !== dish.dishId)!;
+    const after = cartResult.parse(
+      await call("add_to_cart", { ...swap, dishId: replacement.dishId }),
+    );
+    expect(after.items.map((i) => i.dishId)).toEqual([replacement.dishId]);
+    expect(after.version).toBe(before.version + 1);
+  } finally {
+    await client.close();
+  }
+});

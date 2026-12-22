@@ -47,7 +47,7 @@ export function registerOrdering(server: McpServer, db: Pool, owner: string) {
     "add_to_cart",
     {
       description:
-        "Set the absolute quantity of a dish in the current single-restaurant cart. Use zero to remove. Supply version from view_cart to prevent stale edits.",
+        "Set the absolute quantity of a dish in the current single-restaurant cart. Use zero to remove. For swaps pass replaceDishId with the new dishId and positive quantity in one call. Supply version from view_cart to prevent stale edits.",
       inputSchema: editCart,
       outputSchema: cartResult,
     },
