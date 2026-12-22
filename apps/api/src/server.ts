@@ -1,3 +1,16 @@
+import { modelSettings } from "./model.js";
+const settings = modelSettings();
+console.log(
+  "Genie",
+  settings.route,
+  settings.route === "Local demo" ? "" : settings.model,
+);
+if (process.env.LANGSMITH_TRACING === "true") {
+  if (!process.env.LANGSMITH_API_KEY)
+    throw Error("Set LANGSMITH_API_KEY to enable tracing.");
+  process.env.LANGSMITH_HIDE_INPUTS ??= "true";
+  process.env.LANGSMITH_HIDE_OUTPUTS ??= "true";
+}
 import { tick } from "./commerce.js";
 import { Pool } from "pg";
 import { createApp } from "./app.js";

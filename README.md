@@ -41,7 +41,21 @@ With no API key, the panel shows **Local demo** after the first message. This li
 6. Cancel it
 7. Yes
 
-For **LangChain** mode set OPENAI_API_KEY and GENIE_MODEL in the server's private .env file and restart. Use a model supporting streamed tool calls. OPENAI_BASE_URL can point to a trusted compatible provider. Chat messages, food preferences and selected catalogue results are sent to that provider and may incur charges. Keep secrets out of the frontend and version control. For deployments where APP_ORIGIN cannot be reached from the server, set GENIE_MCP_ORIGIN to the trusted internal origin serving this app's /mcp.
+## Model hosting and tracing
+
+The React client talks to Express. The agent runs in Express. The model runs at the configured provider. No model weights ship with this repo. The chat header displays the configured route and model after the first message. This label cannot identify a fallback selected by a remote gateway.
+
+Set server variables in a private .env and restart. Choose one route.
+
+| Route | Configuration |
+| --- | --- |
+| Local demo | Leave model keys empty and LANGSMITH_GATEWAY=false. No inference calls. |
+| LangSmith LLM Gateway | Configure OpenAI access in your LangSmith workspace and check model availability and spend limits. Set LANGSMITH_GATEWAY=true and LANGSMITH_GATEWAY_API_KEY to a LangSmith key. Leave OPENAI_API_KEY and both direct provider URLs empty. |
+| Direct | Set OPENAI_API_KEY and keep LANGSMITH_GATEWAY=false. OPENAI_BASE_URL is optional for a trusted compatible provider. |
+
+GENIE_MODEL defaults to gpt-6-luna with reasoning effort none for Chat Completions tool calls. Override it with a supported streaming tool model if needed. Update old .env files explicitly. Model calls can incur charges. Never commit credentials.
+
+For optional LangChain SDK traces set LANGSMITH_TRACING=true, LANGSMITH_API_KEY and LANGSMITH_PROJECT=twiggy-genie. Keep LANGSMITH_HIDE_INPUTS and LANGSMITH_HIDE_OUTPUTS true. These settings limit SDK trace payloads. Model requests still include recent messages, selected catalogue rows and food preferences. Review separate gateway logging and retention settings before enabling cloud services. For deployments where APP_ORIGIN cannot be reached from the server, set GENIE_MCP_ORIGIN to this app's trusted internal origin.
 
 Try “Find a spicy vegetarian dish under ₹300 within 30 minutes”, then “Add the first one” and “Swap it for something less spicy”. Inspect the cart and tool trace. A chat approval belongs to the latest preview. Editing the cart invalidates an old approval. Starting a new chat clears the visible conversation and keeps the cart.
 
@@ -81,8 +95,8 @@ For a repeat run, choose another unused test database name in both commands. The
 ## Status and AI usage
 
 - Working locally — React discovery and cart, email login, profiles, evaluation tokens, eight required tools, checkout, cancellation and simulated delivery.
-- Verified locally — 25 Vitest tests with PostgreSQL, including an SDK client over Streamable HTTP. A separate mobile browser smoke test covered sign-up, search, quantity changes, preview, placement, cancellation and sign-in.
-- Chat verification — mobile browser ordering and cancellation in local mode. A simulated streaming provider exercised LangChain tool selection, MCP search, cart edits, preview and human-gated placement. No paid provider was called. These tests are separate from the competition intent benchmark.
+- Verified locally — 26 Vitest tests with PostgreSQL, including an SDK client over Streamable HTTP. A separate mobile browser smoke test covered sign-up, search, quantity changes, preview, placement, cancellation and sign-in.
+- Chat verification — mobile browser ordering and cancellation in local mode. A simulated streaming provider exercised LangChain tool selection, MCP search, cart edits, preview and human-gated placement. The test verifies direct and gateway HTTP paths against a local mock. No paid provider was called or cloud trace verified. These tests are separate from the competition intent benchmark.
 - Pending — real-provider quality checks, prompt-injection evaluation, sample intent benchmarks, external client testing on a live URL and deployment.
 - Codex assisted with architecture research, database design, implementation, documentation and test execution. Review the code and update this log as development continues.
 

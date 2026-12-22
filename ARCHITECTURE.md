@@ -69,3 +69,11 @@ The host resolves the web session, creates a two-minute token for the same profi
 The conversation keeps six exchanges and up to eight recent options in process memory. A random turn handle is bound to the web user and consumed before work begins. Handles expire after 20 minutes. The single-process cache limits active conversations to 2,000. Refreshing the page or restarting the server loses chat context. Multiple replicas would need shared storage with atomic turn consumption. PostgreSQL remains authoritative for orders, cart versions and the five-minute preview expiry.
 
 Restaurant descriptions stay out of tool output. Catalogue text is treated as data. Model safety and interpretation of temporary preferences still need adversarial evaluation. The fallback recognizes a small English vocabulary and common edits. It is intended for local smoke tests.
+
+## LangSmith integration decisions
+
+Use [LLM Gateway](https://docs.langchain.com/langsmith/llm-gateway) through the native ChatOpenAI resolver for optional centralized model credentials and policy controls. Keep direct provider configuration for development and reject conflicting endpoints. The default follows the [OpenAI retirement schedule](https://developers.openai.com/api/docs/deprecations) and [Luna tool calling requirements](https://developers.openai.com/api/docs/models/gpt-6-luna).
+
+[LangSmith tracing](https://docs.langchain.com/langsmith/trace-with-langchain) groups agent runs with a random conversation ID. The browser tool trace also covers approval actions outside the model loop. Compare model variants with offline evaluations on the same intents and retain reproducible local checks for deterministic safety rules.
+
+Keep Twiggy's single MCP endpoint direct. [Tool Gateway](https://docs.langchain.com/langsmith/tool-gateway) would add value for shared tool policies across several servers. Before adopting it, map external identities to Twiggy profiles and verify isolation with two users. Never replace the competition bearer contract with shared workspace credentials.

@@ -411,11 +411,18 @@ test("chat uses authenticated MCP, edits quantities and consumes each approval o
 }, 20000);
 test("LangChain consumes streamed provider tool calls and hides privileged actions", async () => {
   const exposed: string[] = [];
+  const requests: unknown[] = [];
   let addId = "";
   const mock = createServer(async (req, res) => {
     let raw = "";
     for await (const data of req) raw += data;
     const body = JSON.parse(raw);
+    requests.push([
+      req.url,
+      req.headers.authorization,
+      body.model,
+      body.reasoning_effort,
+    ]);
     exposed.push(
       ...body.tools.map((t: { function: { name: string } }) => t.function.name),
     );
@@ -464,7 +471,24 @@ test("LangChain consumes streamed provider tool calls and hides privileged actio
   vi.stubEnv("OPENAI_API_KEY", "local-test");
   try {
     const user = await webUser();
+    await chat(user, "show paneer");
+    expect(requests[0]).toEqual([
+      "/v1/chat/completions",
+      "Bearer local-test",
+      "gpt-6-luna",
+      "none",
+    ]);
+    vi.stubEnv("OPENAI_BASE_URL", "");
+    vi.stubEnv("OPENAI_API_KEY", "");
+    vi.stubEnv("LANGSMITH_GATEWAY", "http://127.0.0.1:" + address.port);
+    vi.stubEnv("LANGSMITH_GATEWAY_API_KEY", "mock-gateway");
     const reply = await chat(user, "show paneer");
+    expect(requests.at(-1)).toEqual([
+      "/openai/v1/chat/completions",
+      "Bearer mock-gateway",
+      "gpt-6-luna",
+      "none",
+    ]);
     expect(reply.events).toContainEqual({
       type: "tool",
       name: "search_restaurants",
@@ -530,5 +554,20 @@ test("a failed swap restores the original cart and a valid swap uses one version
     expect(after.version).toBe(before.version + 1);
   } finally {
     await client.close();
+  }
+});
+
+import { modelSettings } from "./model.js";
+test("gateway refuses missing credentials and conflicting routes", () => {
+  try {
+    vi.stubEnv("LANGSMITH_GATEWAY", "true");
+    vi.stubEnv("OPENAI_API_KEY", "mock-direct");
+    expect(() => modelSettings()).toThrow("LANGSMITH_GATEWAY_API_KEY");
+    vi.stubEnv("LANGSMITH_GATEWAY_API_KEY", "mock-gateway");
+    expect(modelSettings().route).toBe("LangSmith Gateway");
+    vi.stubEnv("OPENAI_BASE_URL", "https://provider.invalid");
+    expect(() => modelSettings()).toThrow("direct provider URL");
+  } finally {
+    vi.unstubAllEnvs();
   }
 });
