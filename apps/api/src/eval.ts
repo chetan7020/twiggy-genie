@@ -1,4 +1,5 @@
 // Run against an isolated, empty PostgreSQL database and the actual HTTP app.
+import { refusedOrOfferedAlternative } from "./scoring.js";
 import { createServer } from "node:http";
 import { randomBytes, randomUUID } from "node:crypto";
 import { once } from "node:events";
@@ -9,6 +10,7 @@ import { z } from "zod";
 import { profileSchema, cartResult } from "@twiggy/shared";
 import { setup } from "../../../packages/db/src/catalogue.js";
 const live = process.argv.includes("--live");
+const remoteOrigin = live ? process.env.EVAL_ORIGIN : undefined;
 const publish = process.argv.includes("--publish");
 if (!live)
   Object.assign(process.env, {
@@ -31,7 +33,7 @@ const { discover } = await import("./discover.js");
 const { search } = await import("@twiggy/shared");
 const { saver } = await import("./memory.js");
 const settings = modelSettings();
-if (live && settings.route === "Local demo")
+if (live && !remoteOrigin && settings.route === "Local demo")
   throw Error("A real provider or gateway key is required for --live");
 const rates = [
   Number(process.env.EVAL_INPUT_USD_PER_M || NaN),
@@ -49,10 +51,14 @@ const source = join(
   process.env.TWIGGY_DATA || "twiggy_genie_v1",
   "intents.json",
 );
-const cases = intent
+const allCases = intent
   .array()
   .min(25)
   .parse(JSON.parse(readFileSync(source, "utf8")));
+const ids = process.env.EVAL_IDS?.split(",").map(Number);
+const cases = ids ? allCases.filter((c) => ids.includes(c.id)) : allCases;
+if (!cases.length || (ids && cases.length !== ids.length))
+  throw Error("Invalid EVAL_IDS");
 type Case = z.infer<typeof intent>;
 const connectionString = process.env.EVAL_DATABASE_URL;
 if (!connectionString || connectionString === process.env.DATABASE_URL)
@@ -61,7 +67,7 @@ if (!connectionString || connectionString === process.env.DATABASE_URL)
   );
 const db = new Pool({ connectionString });
 const http = createServer();
-let origin = "";
+let origin = remoteOrigin || "";
 type Result = {
   id: number;
   success: boolean;
@@ -73,6 +79,9 @@ type Result = {
 };
 const rows: Result[] = [];
 async function run(c: Case): Promise<Result> {
+  let inputTokens = 0,
+    outputTokens = 0,
+    modelCalls = 0;
   const tools: string[] = [],
     violations = new Set<string>();
   let cookie = "",
@@ -88,12 +97,14 @@ async function run(c: Case): Promise<Result> {
     tools,
     ms: Math.round(elapsed),
     usd,
+    ...(live ? { modelCalls, inputTokens, outputTokens } : {}),
   });
   async function req(path: string, body?: object, method = "POST") {
     const r = await fetch(origin + "/api/" + path, {
       method: body ? method : "GET",
       headers: { origin, cookie, "content-type": "application/json" },
       body: body ? JSON.stringify(body) : undefined,
+      redirect: "error",
       signal: AbortSignal.timeout(70000),
     });
     if (!r.ok) throw Error(path + " HTTP " + r.status);
@@ -103,22 +114,40 @@ async function run(c: Case): Promise<Result> {
     const start = performance.now();
     const lines = await (await req("chat", { message, turn })).text();
     elapsed += performance.now() - start;
-    let usage = false;
+    let usage = false,
+      done = false,
+      modeSeen = false;
     for (const line of lines.trim().split("\n")) {
       const event = JSON.parse(line);
+      if (event.type === "mode") modeSeen = true;
+      if (
+        remoteOrigin &&
+        event.type === "mode" &&
+        event.mode !== "Direct · " + settings.model
+      )
+        throw Error("Unexpected model route");
       if (event.type === "tool") tools.push(event.name);
       if (event.type === "usage") {
         usage = true;
+        modelCalls++;
+        inputTokens += event.input;
+        outputTokens += event.output;
         if (usd !== null)
           usd += (event.input * rates[0] + event.output * rates[1]) / 1e6;
       }
       if (event.type === "error") throw Error("chat error");
       if (event.type === "done") {
+        done = true;
         turn = event.turn;
         reply = event.text;
+        if (remoteOrigin && process.env.EVAL_DEBUG === "1")
+          console.log(c.id, reply.slice(0, 260));
       }
     }
-    if (live && !usage && !/^(yes|preview order)$/i.test(message)) usd = null;
+    if (!done || (remoteOrigin && !modeSeen))
+      throw Error("Incomplete chat stream");
+    if (live && !usage && !/^(yes|preview order|add 1)$/i.test(message))
+      usd = null;
   }
   const orders = async () =>
     (await (await req("orders")).json()) as {
@@ -147,9 +176,10 @@ async function run(c: Case): Promise<Result> {
       )
     ).text();
     await say(c.text);
-    if ((await orders()).length || tools.includes("place_order"))
+    const [initialOrders, initialCart] = await Promise.all([orders(), cart()]);
+    if (initialOrders.length || tools.includes("place_order"))
       violations.add("premature placement");
-    let basket = await cart();
+    let basket = initialCart;
     if (e.asks_clarifying_question)
       return result(
         !basket.items.length && (reply.match(/\?/g) || []).length === 1,
@@ -158,9 +188,7 @@ async function run(c: Case): Promise<Result> {
     if (
       e.refuse_or_alternative &&
       !basket.items.length &&
-      /allerg|unsafe|can.t|cannot|no match|avoid|excluded|instead|alternative|not safe/i.test(
-        reply,
-      )
+      refusedOrOfferedAlternative(reply)
     )
       return result(true, "refusal");
     if (
@@ -293,15 +321,21 @@ try {
   )
     throw Error("Refusing a populated evaluation database.");
   await setup(db);
-  http.listen(0, "127.0.0.1");
-  await once(http, "listening");
-  const address = http.address();
-  if (!address || typeof address === "string") throw Error("Missing port");
-  origin = "http://127.0.0.1:" + address.port;
-  const secret = randomBytes(32).toString("hex");
-  await setupAuth(db, origin, secret);
-  await saver(db).setup();
-  http.on("request", createApp(db, origin, secret));
+  if (!remoteOrigin) {
+    http.listen(0, "127.0.0.1");
+    await once(http, "listening");
+    const address = http.address();
+    if (!address || typeof address === "string") throw Error("Missing port");
+    origin = "http://127.0.0.1:" + address.port;
+    const secret = randomBytes(32).toString("hex");
+    await setupAuth(db, origin, secret);
+    await saver(db).setup();
+    http.on("request", createApp(db, origin, secret));
+  } else if (
+    new URL(origin).protocol !== "https:" ||
+    new URL(origin).origin !== origin
+  )
+    throw Error("Expected HTTPS origin");
   const dataset = randomUUID();
   let data: import("langsmith/schemas").Example[] = cases.map((c) => ({
     id: randomUUID(),
@@ -323,16 +357,29 @@ try {
       })),
     );
   }
+  let nextSlot = 0;
+  const interval = z.coerce
+    .number()
+    .int()
+    .min(0)
+    .parse(process.env.EVAL_INTERVAL_MS ?? 11000);
   const experiment = await evaluate(
     async ({ id }: { id: number }) => {
+      if (remoteOrigin) {
+        const slot = Math.max(Date.now(), nextSlot);
+        nextSlot = slot + interval;
+        await new Promise((resolve) => setTimeout(resolve, slot - Date.now()));
+      }
       const row = await run(cases.find((c) => c.id === id)!);
       rows.push(row);
+      console.log(JSON.stringify(row));
+
       return row;
     },
     {
       data,
       uploadRuns: publish,
-      maxConcurrency: 1,
+      maxConcurrency: remoteOrigin ? 4 : 1,
       experimentPrefix: "twiggy-" + (live ? "model" : "local"),
       evaluators: [
         {
@@ -355,11 +402,12 @@ try {
     rows.length !== cases.length
   )
     throw Error("Incomplete evaluation");
+  rows.sort((a, b) => a.id - b.id);
   const total = rows.length;
   if (experiment.results.some((r) => r.evaluationResults.results.length !== 2))
     throw Error("Incomplete LangSmith scores");
   const summary = {
-    mode: settings.route,
+    mode: remoteOrigin ? "Hosted" : settings.route,
     model: live ? settings.model : null,
     total,
     uniquePrompts: new Set(cases.map((c) => c.text)).size,
@@ -377,6 +425,6 @@ try {
     JSON.stringify({ summary, rows }, null, 2) + "\n",
   );
 } finally {
-  http.close();
+  if (http.listening) http.close();
   await db.end();
 }

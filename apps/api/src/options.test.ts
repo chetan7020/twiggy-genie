@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { constrainSearch, servings } from "./options.js";
+import { broadSearch, constrainSearch, servings } from "./options.js";
 const p = {
   diet: "veg" as const,
   city: "Pune" as const,
@@ -22,4 +22,32 @@ test("a broad model call cannot relax explicit group budget, spice or ETA", () =
   expect(constrainSearch({}, "not spicy, under 30 minutes", p).minSpice).toBe(
     0,
   );
+});
+
+test("a broad cuisine can be looked up without guessing a dish or silently dropping a restriction", () => {
+  const profile = { ...p, allergens: ["peanut" as const] };
+  expect(broadSearch("North Indian food, without peanuts", profile)).toEqual({
+    cuisine: "north indian",
+    veg: false,
+  });
+  expect(
+    broadSearch("Chinese food, I am allergic to soy", profile),
+  ).toBeUndefined();
+  expect(broadSearch("no Chinese food", profile)).toBeUndefined();
+  expect(broadSearch("Chinese fried rice", profile)).toBeUndefined();
+});
+
+test("only uses a saved allergy and diet for a broad meal fallback", () => {
+  const jain = { ...p, diet: "jain" as const, allergens: ["gluten" as const] };
+  expect(broadSearch("jain food, gluten free", jain)).toEqual({
+    veg: true,
+    cuisine: "",
+  });
+  expect(broadSearch("jain food, gluten free", p)).toBeUndefined();
+  expect(
+    broadSearch("a vegetarian dinner without gluten under 350", jain),
+  ).toEqual({ veg: true, cuisine: "" });
+  expect(
+    broadSearch("a vegetarian dinner without dairy under 350", jain),
+  ).toBeUndefined();
 });

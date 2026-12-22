@@ -442,7 +442,9 @@ test("LangChain consumes streamed provider tool calls and hides privileged actio
           }) +
           "\n\n",
       );
-    if (toolResult) {
+    if (body.messages.at(-1).content === "North Indian food, without peanuts") {
+      write({ role: "assistant", content: "Which dish?" });
+    } else if (toolResult) {
       write({ role: "assistant", content: "Which " });
       write({ content: "one?" });
     } else
@@ -512,6 +514,17 @@ test("LangChain consumes streamed provider tool calls and hides privileged actio
     expect(reply.text).toContain("1. 1 ×");
     expect(reply.text).toContain("add 1");
     expect(requests).toHaveLength(2);
+    const secondary = await webUser();
+    const broad = await chat(secondary, "North Indian food, without peanuts");
+    expect(broad.events).toContainEqual({
+      type: "tool",
+      name: "search_restaurants",
+    });
+    expect(broad.text).not.toContain("Which dish?");
+    expect(broad.text).toContain("add 1");
+    const selection = await chat(secondary, "add 1", broad.turn);
+    expect(selection.text).toContain("Reply yes");
+    expect(requests).toHaveLength(3);
     expect(reply.events).toContainEqual({
       type: "usage",
       input: 18,

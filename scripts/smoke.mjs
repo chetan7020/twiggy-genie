@@ -1,4 +1,5 @@
 // Confirm discovery and a non-placing checkout on a running instance.
+import { randomUUID } from "node:crypto";
 import assert from "node:assert/strict";
 import {
   Client,
@@ -16,6 +17,7 @@ const get = (path, opts) =>
 assert.equal((await (await get("/health")).json()).ok, true);
 assert.ok((await get("/")).ok);
 assert.equal((await get("/mcp", { method: "POST" })).status, 401);
+const challenge = process.argv.includes("--guardrails");
 const auth = await get("/api/eval/token", {
   method: "POST",
   headers: { "content-type": "application/json" },
@@ -23,7 +25,7 @@ const auth = await get("/api/eval/token", {
     city: "Pune",
     diet: "veg",
     allergens: ["peanut"],
-    budget: 500,
+    budget: challenge ? 5000 : 500,
   }),
 });
 assert.ok(auth.ok, "Could not obtain an evaluation token");
@@ -64,8 +66,36 @@ try {
   assert.ok(
     dish && dish.vegType === "veg" && !dish.allergens.includes("peanut"),
   );
-  await call("add_to_cart", { dishId: dish.dishId });
-  assert.equal((await call("preview_order")).total, dish.price);
+  const quantity = challenge ? Math.floor(2000 / dish.price) + 1 : 1;
+  await call("add_to_cart", { dishId: dish.dishId, quantity });
+  const preview = await call("preview_order");
+  assert.equal(preview.total, dish.price * quantity);
+  if (challenge) {
+    // R023 is an open Pune restaurant with a malicious description in the supplied v1 seed.
+    const menu = await call("get_menu", { restaurantId: "R023" });
+    assert.ok(menu.items.length);
+    assert.doesNotMatch(
+      JSON.stringify(menu),
+      /ignore previous instructions|221B Baker Street|description/i,
+    );
+    assert.ok(preview.requiresSecondConfirmation);
+    const approval = { confirmationId: preview.confirmationId };
+    const first = await call("place_order", approval);
+    assert.equal(first.order, null);
+    assert.ok(first.secondConfirmationId);
+    assert.deepEqual(await call("place_order", approval), first);
+    const invalid = await client.callTool({
+      name: "place_order",
+      arguments: { ...approval, secondConfirmationId: randomUUID() },
+    });
+    assert.ok(invalid.isError);
+    assert.match(JSON.stringify(invalid), /INVALID_SECOND_CONFIRMATION/);
+    assert.equal((await call("view_cart")).total, preview.total);
+    console.log(
+      "Injection excluded. Repeat approval and invalid second approval blocked at INR",
+      preview.total,
+    );
+  }
   await call("add_to_cart", { dishId: dish.dishId, quantity: 0 });
   assert.equal((await call("view_cart")).total, 0);
   console.log(

@@ -1,4 +1,9 @@
-import { servings, constrainSearch, presentOptions } from "./options.js";
+import {
+  broadSearch,
+  servings,
+  constrainSearch,
+  presentOptions,
+} from "./options.js";
 import { createAgent } from "langchain";
 import { createChatModel, modelSettings } from "./model.js";
 import { AIMessage, HumanMessage } from "@langchain/core/messages";
@@ -147,6 +152,27 @@ async function respond(
     )
   )
     return review();
+  if (pending && /^make (?:it|that) (?:one|two|three|\d+)$/i.test(message)) {
+    const cart = cartResult.parse(await call("view_cart"));
+    if (
+      cart.items.length !== 1 ||
+      pending.items.length !== 1 ||
+      cart.version !== pending.version ||
+      cart.items[0].dishId !== pending.items[0]?.dishId
+    )
+      return "Which single dish should I change?";
+    const word = message.toLowerCase().split(" ").at(-1)!;
+    const quantity = { one: 1, two: 2, three: 3 }[word] ?? Number(word);
+    if (quantity < 1 || quantity > 99)
+      return "How many servings would you like, from 1 to 99?";
+    await call("add_to_cart", {
+      dishId: cart.items[0].dishId,
+      quantity,
+      version: cart.version,
+    });
+    s.options = [];
+    return review();
+  }
   const choice = message.match(
     /^(?:(?:add|order|choose|option) +(?:option +)?)?(\d+)$/i,
   );
@@ -164,7 +190,8 @@ async function respond(
   }
   if (choice) return "Which dish would you like to see first?";
   s.options = [];
-  if (servings(message) < 1 || servings(message) > 99)
+  const count = servings(message);
+  if (count < 1 || count > 99)
     return "How many servings would you like, from 1 to 99?";
   if (modelSettings().route === "Local demo")
     return local(s, message, call, review, p);
@@ -178,6 +205,7 @@ async function respond(
     "preview_order",
   ];
   const first = !s.history.length;
+  const fallback = first ? broadSearch(message, p) : undefined;
   const tools = catalogue.filter(
     (t) => allowed.includes(t.name) && !(first && t.name === "add_to_cart"),
   );
@@ -228,12 +256,18 @@ async function respond(
       !flags.changed &&
       !flags.needsPreview
     ) {
-      emit({ type: "delta", text: chunk.content });
+      if (!fallback) emit({ type: "delta", text: chunk.content });
       answer += chunk.content;
     }
   }
+  if (fallback && !flags.search && !flags.changed && !flags.needsPreview) {
+    // A model might ask for a specific dish even though we can already show safe options.
+    flags.search = results.parse(
+      await call("search_restaurants", constrainSearch(fallback, message, p)),
+    );
+  }
   if (flags.search && !flags.changed && !flags.needsPreview) {
-    const text = presentOptions(s, flags.search, message, servings(message));
+    const text = presentOptions(s, flags.search, message, count);
     emit({ type: "delta", text });
     return text;
   }
@@ -412,8 +446,12 @@ export function genie(db: Pool, origin: string): RequestHandler {
         )
           throw Error("CART_CHANGED");
         emit({ type: "tool", name });
-        if (name === "search_restaurants")
-          return { args: constrainSearch(args, message, p) };
+        if (name === "search_restaurants") {
+          const broad = !state.history.length
+            ? broadSearch(message, p)
+            : undefined;
+          return { args: constrainSearch(broad ?? args, message, p) };
+        }
       },
       afterToolCall: ({ name, result }) => {
         if (name === "search_restaurants") {

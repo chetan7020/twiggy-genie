@@ -92,3 +92,32 @@ export function presentOptions(
     "\nWhich one? Reply “add 1” or choose another listed number."
   );
 }
+
+// A broad request may be enough for a read-only lookup even when the model
+// wants another preference. Reject unknown words instead of guessing a dish.
+export function broadSearch(message: string, profile: Profile) {
+  let text = message
+    .toLowerCase()
+    .trim()
+    .replace(/[.!]$/, "")
+    .replace(/^(?:please |find |show me |i want |order |get me )/, "")
+    .replace(/^(?:a|an|some) /, "");
+  const exclusions =
+    /(?:,?\s+)(?:(?:i(?: am|'m) allergic to|without|no|avoid) ([a-z_]+)|([a-z_]+)[ -]free)(?= |$)/g;
+  let unknown = false;
+  text = text.replace(exclusions, (_, a, b) => {
+    const name = (a ?? b).replace(/s$/, "");
+    if (!profile.allergens.some((x) => x === name)) unknown = true;
+    return "";
+  });
+  if (unknown) return;
+  text = text.replace(/\s+(?:under|below)\s*₹?\s*\d+$/, "");
+  const match = text.match(
+    /^(south indian|north indian|chinese|biryani|street food|healthy|desserts?|seafood|jain|veg|vegetarian)(?: food| cuisine| meal| lunch| dinner| breakfast)?$/,
+  );
+  if (!match) return;
+  const kind = match[1];
+  if (kind === "jain" && profile.diet !== "jain") return;
+  const veg = ["veg", "vegetarian", "jain"].includes(kind);
+  return { cuisine: veg ? "" : kind === "dessert" ? "desserts" : kind, veg };
+}
