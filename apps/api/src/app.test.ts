@@ -509,13 +509,15 @@ test("LangChain consumes streamed provider tool calls and hides privileged actio
     expect(
       reply.events.filter((e) => e.type === "delta").length,
     ).toBeGreaterThan(0);
-    expect(reply.text).toBe("Which one?");
+    expect(reply.text).toContain("1. 1 ×");
+    expect(reply.text).toContain("add 1");
+    expect(requests).toHaveLength(2);
     expect(reply.events).toContainEqual({
       type: "usage",
       input: 18,
       output: 4,
     });
-    expect(exposed).toContain("add_to_cart");
+    expect(exposed).not.toContain("add_to_cart");
     expect(exposed).not.toContain("place_order");
     expect(exposed).not.toContain("cancel_order");
     addId = (
@@ -672,4 +674,15 @@ test("only the hosted app trusts the closest forwarding hop", () => {
   } finally {
     vi.unstubAllEnvs();
   }
+});
+
+test("selection numbers cannot be replayed as new cart commands", async () => {
+  const user = await webUser();
+  const choices = await chat(user, "paneer for two");
+  const invalid = await chat(user, "add 9", choices.turn);
+  expect(invalid.text).toContain("Which listed");
+  const added = await chat(user, "add 1", invalid.turn);
+  expect(added.text).toContain("2 ×");
+  const stale = await chat(user, "add 1", added.turn);
+  expect(stale.events.filter((e) => e.type === "tool")).toHaveLength(0);
 });
