@@ -661,3 +661,15 @@ test("two servings selected from results stay within the saved budget", async ()
     "no active preview",
   );
 });
+
+test("only the hosted app trusts the closest forwarding hop", () => {
+  const key = randomBytes(32).toString("hex");
+  try {
+    vi.stubEnv("RENDER", "true");
+    expect(createApp(db, origin, key).get("trust proxy")).toBe(1);
+    vi.stubEnv("RENDER", "");
+    expect(createApp(db, origin, key).get("trust proxy")).toBe(false);
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});

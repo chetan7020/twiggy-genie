@@ -1,5 +1,9 @@
 # Twiggy Genie
 
+[Open Twiggy Genie](https://twiggy-genie-6428.onrender.com) · [Health check](https://twiggy-genie-6428.onrender.com/health)
+
+Remote MCP endpoint is `https://twiggy-genie-6428.onrender.com/mcp`. For hosted tests, replace http://localhost:3000 in the examples with `https://twiggy-genie-6428.onrender.com`. Create a test account using synthetic details. The free service can take time to wake. The deployed chat uses the local demo until provider credentials are configured.
+
 India AI Open food ordering project. Create an account, save delivery and food preferences, and search the official catalogue. The same search runs through eight authenticated MCP tools covering discovery and ordering.
 
 ## Run locally on Windows
@@ -133,10 +137,10 @@ See [DEPLOYMENT.md](DEPLOYMENT.md) for the release checklist.
 
 ## Status and AI usage
 
-- Working locally — React discovery and cart, email login, profiles, evaluation tokens, eight required tools, checkout, cancellation and simulated delivery.
-- Verified locally — 29 Vitest tests with PostgreSQL, including an SDK client over Streamable HTTP. A separate mobile browser smoke test covered sign-up, search, quantity changes, preview, placement, cancellation and sign-in.
+- Deployed on Render and Neon — React discovery and cart, email login, profiles, evaluation tokens, eight required tools, checkout, cancellation and simulated delivery.
+- Verified locally — 30 Vitest tests with PostgreSQL, including an SDK client over Streamable HTTP. A separate mobile browser smoke test covered sign-up, search, quantity changes, preview, placement, cancellation and sign-in.
 - Chat verification — mobile browser ordering and cancellation in local mode. A simulated streaming provider exercised LangChain tool selection, MCP search, cart edits, preview and human-gated placement. The test verifies direct and gateway HTTP paths against a local mock. No paid provider was called or cloud trace verified. These tests are separate from the competition intent benchmark.
-- Pending — real-provider quality and adversarial checks, optional cloud traces and experiment publishing, deployment and an external client test on the live URL.
-- Codex assisted with architecture research, database design, implementation, documentation, PostgreSQL checkpoints, MCP adapter adoption, evaluation code, deployment preparation and test execution. Review the code and update this log as development continues.
+- Pending — real-provider quality and adversarial checks, optional cloud traces and experiment publishing, an interactive MCP Inspector walkthrough and submission review.
+- Codex assisted with architecture research, database design, implementation, documentation, PostgreSQL checkpoints, MCP adapter adoption, evaluation code, deployment, live SDK verification and test execution. Review the code and update this log as development continues.
 
 See [architecture](ARCHITECTURE.md) for assumptions and trade-offs.

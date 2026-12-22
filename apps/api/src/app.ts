@@ -27,6 +27,8 @@ const reply = (data: Results) => ({
 export function createApp(db: Pool, origin: string, secret: string) {
   const app = express(),
     auth = webAuth(db, origin, secret);
+  // Render terminates TLS at its ingress. Trust just the nearest hop on Render.
+  if (process.env.RENDER === "true") app.set("trust proxy", 1);
   app.disable("x-powered-by");
   app.use(
     helmet({
