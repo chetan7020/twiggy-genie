@@ -19,7 +19,7 @@ const {
   DATABASE_URL,
   BETTER_AUTH_SECRET,
   PORT = "3000",
-  APP_ORIGIN = "http://localhost:3000",
+  APP_ORIGIN = process.env.RENDER_EXTERNAL_URL || "http://localhost:3000",
 } = process.env;
 if (!DATABASE_URL || !BETTER_AUTH_SECRET)
   throw Error("Set DATABASE_URL and BETTER_AUTH_SECRET in .env");
@@ -28,9 +28,16 @@ const server = createApp(pool, APP_ORIGIN, BETTER_AUTH_SECRET).listen(
   Number(PORT),
   () => console.log("Twiggy", APP_ORIGIN),
 );
+// Only poll while an order might be in progress. Reads also catch up overdue transitions.
+let lastActivity = Date.now();
+server.on("request", (req) => {
+  if (req.url?.startsWith("/api/") || req.url?.startsWith("/mcp"))
+    lastActivity = Date.now();
+});
+pool.on("error", () => console.error("Idle PostgreSQL connection lost"));
 let running = false;
 const timer = setInterval(async () => {
-  if (running) return;
+  if (running || Date.now() - lastActivity > 135000) return;
   running = true;
   try {
     await tick(pool);

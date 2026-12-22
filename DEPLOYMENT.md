@@ -1,5 +1,15 @@
 # Release checklist
 
+## Render quick start
+
+[Deploy to Render](https://render.com/deploy?repo=https://github.com/chetan7020/twiggy-genie)
+
+The Blueprint uses a free Docker web service in Singapore. Supply a dedicated PostgreSQL connection string in Render's private DATABASE_URL field. A direct Neon connection with TLS works as the intended configuration. The Blueprint generates the auth secret, sets the local MCP origin and uses Render's assigned HTTPS origin. Add model credentials separately in the service environment for real inference. With no key the deployment uses the limited local demo.
+
+The free web instance can sleep after 15 idle minutes. Allow time for startup before the walkthrough. A free Render database expires after 30 days, too early for the January 31 requirement if created in December. Confirm your database stays available. Automatic deploys are off, so select the latest commit manually after each update.
+
+The /live probe checks the web process. The /health endpoint checks PostgreSQL. Polling pauses during inactivity and order reads catch up automatically. Run the smoke command in section 4 against the assigned public URL.
+
 ## 1. Choose the account resources
 
 Use a persistent PostgreSQL database and an always-on Node.js or Docker host with HTTPS and streaming responses. Keep the app available through 31 January 2027. Use a database role capable of creating tables and the genie_graph schema. Use separate disposable databases for tests and evaluations.

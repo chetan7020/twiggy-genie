@@ -1,0 +1,21 @@
+services:
+  - type: web
+    name: twiggy-genie
+    runtime: docker
+    region: singapore
+    plan: free
+    autoDeployTrigger: off
+    healthCheckPath: /live
+    envVars:
+      - key: DATABASE_URL
+        sync: false
+      - key: BETTER_AUTH_SECRET
+        generateValue: true
+      - key: GENIE_MODEL
+        value: gpt-6-luna
+      - key: LANGSMITH_TRACING
+        value: "false"
+      - key: GENIE_MCP_ORIGIN
+        value: http://127.0.0.1:10000
+      - key: PORT
+        value: "10000"

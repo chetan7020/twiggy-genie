@@ -36,6 +36,9 @@ export function createApp(db: Pool, origin: string, secret: string) {
       },
     }),
   );
+  app.get("/live", (_, res) => {
+    res.status(200).send("ok");
+  });
   app.get("/health", async (_, res) => {
     await db.query("select 1 from dishes limit 1");
     res.json({ ok: true });

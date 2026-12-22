@@ -9,7 +9,9 @@ try {
   console.log("Inserted", await setup(pool));
   await setupAuth(
     pool,
-    process.env.APP_ORIGIN ?? "http://localhost:3000",
+    process.env.APP_ORIGIN ||
+      process.env.RENDER_EXTERNAL_URL ||
+      "http://localhost:3000",
     process.env.BETTER_AUTH_SECRET,
   );
   await saver(pool).setup();
