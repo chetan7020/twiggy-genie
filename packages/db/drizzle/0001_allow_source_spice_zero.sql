@@ -1,0 +1,2 @@
+ALTER TABLE "dishes" DROP CONSTRAINT "dish_ranges";--> statement-breakpoint
+ALTER TABLE "dishes" ADD CONSTRAINT "dish_ranges" CHECK (price_paise>0 and spice_level between 0 and 5 and prep_minutes>=0 and rating between 0 and 5);

@@ -1,0 +1,415 @@
+import { useState, type FormEvent } from "react";
+import { createRoot } from "react-dom/client";
+import {
+  QueryClient,
+  QueryClientProvider,
+  useQuery,
+  useMutation,
+} from "@tanstack/react-query";
+import {
+  cities,
+  allergens,
+  diets,
+  type Profile,
+  type Results,
+} from "@twiggy/shared";
+import "./style.css";
+const cache = new QueryClient({
+  defaultOptions: { queries: { retry: false } },
+});
+async function request<T>(
+  path: string,
+  body?: object,
+  method = "POST",
+): Promise<T> {
+  const response = await fetch(
+    "/api/" + path,
+    body
+      ? {
+          method,
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        }
+      : {},
+  );
+  if (response.status === 401 && path === "profile" && !body)
+    return undefined as T;
+  const data = await response.json();
+  if (!response.ok)
+    throw Error(data.message || data.error || "Please try again.");
+  return data;
+}
+function fields(e: FormEvent<HTMLFormElement>) {
+  e.preventDefault();
+  return new FormData(e.currentTarget);
+}
+function Login() {
+  const [signup, toggle] = useState(true);
+  const auth = useMutation({
+    mutationFn: (body: object) =>
+      request("auth/" + (signup ? "sign-up" : "sign-in") + "/email", body),
+    onSuccess: () => cache.invalidateQueries({ queryKey: ["profile"] }),
+  });
+  return (
+    <main className="entry">
+      <section className="hero">
+        <small>01 / DISCOVER</small>
+        <h1>
+          Food that
+          <br />
+          fits <em>you.</em>
+        </h1>
+        <p>Find dishes near you that match your diet, allergies and budget.</p>
+        <div className="art" aria-hidden="true">
+          <svg viewBox="0 0 380 188" fill="none">
+            <g stroke="#ffbc68" strokeWidth="6" strokeLinecap="round">
+              <path d="M138 55q-17-12 0-26t0-25M176 55q-17-12 0-26t0-25" />
+              <path d="M236 83L320 10M255 85l84-58" />
+            </g>
+            <ellipse cx="190" cy="94" rx="123" ry="26" fill="#f9e2c1" />
+            <ellipse cx="190" cy="97" rx="113" ry="19" fill="#ff764c" />
+            <path
+              d="M105 91q4-47 45-19q-4 31-45 19M180 94q7-41 55-39q-6 41-55 39"
+              fill="#a8da90"
+            />
+            <path
+              d="M145 93l9-33 34 9-9 33zM225 97l-5-27 32-6 6 27z"
+              fill="#ffcf70"
+            />
+            <path d="M67 94a129 98 0 00246 0q-123 49-246 0" fill="#a8da90" />
+            <path
+              d="M126 132q45 47 132 1"
+              stroke="#22372f"
+              strokeWidth="5"
+              strokeLinecap="round"
+            />
+          </svg>
+        </div>
+      </section>
+      <form
+        className="panel"
+        onSubmit={(e) => auth.mutate(Object.fromEntries(fields(e)))}
+      >
+        <h2>{signup ? "Create your account" : "Welcome back"}</h2>
+        {signup && (
+          <label>
+            Name
+            <input required name="name" autoComplete="name" />
+          </label>
+        )}
+        <label>
+          Email
+          <input name="email" type="email" autoComplete="email" required />
+        </label>
+        <label>
+          Password
+          <input
+            name="password"
+            type="password"
+            autoComplete={signup ? "new-password" : "current-password"}
+            placeholder="At least 10 characters"
+            minLength={10}
+            required
+          />
+        </label>
+        {auth.error && <strong role="alert">{auth.error.message}</strong>}
+        <button disabled={auth.isPending}>
+          {signup ? "Create account" : "Sign in"}
+        </button>
+        <button
+          type="button"
+          className="link"
+          onClick={() => {
+            auth.reset();
+            toggle(!signup);
+          }}
+        >
+          {signup
+            ? "Already registered? Sign in"
+            : "New here? Create an account"}
+        </button>
+      </form>
+    </main>
+  );
+}
+function Preferences({ p, close }: { p: Profile | null; close: () => void }) {
+  const save = useMutation({
+    mutationFn: (body: object) => request("profile", body, "PUT"),
+    onSuccess: (data) => {
+      cache.removeQueries({ queryKey: ["dishes"] });
+      cache.setQueryData(["profile"], data);
+      close();
+    },
+  });
+  return (
+    <form
+      className="panel prefs"
+      onSubmit={(e) => {
+        const f = fields(e);
+        save.mutate({
+          ...Object.fromEntries(f),
+          allergens: f.getAll("allergens"),
+          budget: Number(f.get("budget")),
+          lat: f.get("lat") ? Number(f.get("lat")) : null,
+          lng: f.get("lng") ? Number(f.get("lng")) : null,
+        });
+      }}
+    >
+      <h2>Your food preferences</h2>
+      <div className="pair">
+        <label>
+          City
+          <select name="city" defaultValue={p?.city}>
+            {cities.map((c) => (
+              <option key={c}>{c}</option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Diet
+          <select name="diet" defaultValue={p?.diet}>
+            {diets.map((c) => (
+              <option key={c} value={c}>
+                {c === "nonveg" ? "Non-veg" : c[0].toUpperCase() + c.slice(1)}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+      <label>
+        Delivery address
+        <input
+          name="address"
+          required
+          maxLength={300}
+          defaultValue={p?.address}
+        />
+      </label>
+      <details>
+        <summary>Optional location for ETA</summary>
+        <div className="pair">
+          {(["lat", "lng"] as const).map((k) => (
+            <label key={k}>
+              {k === "lat" ? "Latitude" : "Longitude"}
+              <input
+                type="number"
+                step="any"
+                name={k}
+                defaultValue={p?.[k] ?? ""}
+              />
+            </label>
+          ))}
+        </div>
+      </details>
+      <label>
+        Default budget (₹)
+        <input
+          type="number"
+          name="budget"
+          min="1"
+          max="1000000"
+          required
+          defaultValue={p?.budget ?? 500}
+        />
+      </label>
+      <fieldset>
+        <legend>Allergens to exclude</legend>
+        {allergens.map((a) => (
+          <label key={a}>
+            <input
+              name="allergens"
+              type="checkbox"
+              value={a}
+              defaultChecked={p?.allergens.includes(a)}
+            />
+            {a.replace("_", " ")}
+          </label>
+        ))}
+      </fieldset>
+      {save.error && (
+        <strong role="alert">
+          {save.error.message}. For location, enter both coordinates or leave
+          both blank.
+        </strong>
+      )}
+      <button disabled={save.isPending}>Save preferences</button>
+      {p && (
+        <button type="button" className="link" onClick={close}>
+          Cancel
+        </button>
+      )}
+    </form>
+  );
+}
+function Discover({ p }: { p: Profile }) {
+  const [filters, set] = useState("");
+  const [offset, page] = useState(0);
+  const { data, isPending, error } = useQuery({
+    queryKey: ["dishes", p, filters, offset],
+    queryFn: () => request<Results>("dishes?offset=" + offset + "&" + filters),
+  });
+  return (
+    <main>
+      <small>
+        {p.city} • {p.diet} • ₹{p.budget} budget
+      </small>
+      <h1>
+        What's <em>cooking?</em>
+      </h1>
+      <form
+        className="filters"
+        onSubmit={(e) => {
+          const params = new URLSearchParams();
+          fields(e).forEach((v, k) => {
+            if (v) params.set(k, String(v));
+          });
+          set(params.toString());
+          page(0);
+        }}
+      >
+        <label>
+          Search
+          <input
+            name="query"
+            placeholder="Paneer, biryani or a restaurant"
+            maxLength={90}
+          />
+        </label>
+        <label>
+          Under ₹
+          <input
+            name="priceBelowRupees"
+            type="number"
+            min="1"
+            placeholder="Any"
+          />
+        </label>
+        <label>
+          Within minutes
+          <input
+            name="maxEtaMinutes"
+            type="number"
+            min="1"
+            max="1440"
+            placeholder="Any"
+          />
+        </label>
+        <label>
+          Spice
+          <select name="minSpice">
+            <option value="0">Any</option>
+            {[1, 2, 3, 4, 5].map((n) => (
+              <option key={n} value={n}>
+                {n}+
+              </option>
+            ))}
+          </select>
+        </label>
+        <button>Search</button>
+      </form>
+      {isPending ? (
+        <p>Finding dishes…</p>
+      ) : error ? (
+        <strong role="alert">{error.message}</strong>
+      ) : (
+        <>
+          <p>
+            {data.estimatedLocation
+              ? "ETAs use a city estimate. Add coordinates in Preferences for a closer estimate."
+              : "ETAs use your saved coordinates."}
+          </p>
+          {!data.items.length && <h2>No matches. Try a broader search.</h2>}
+          <div className="grid">
+            {data.items.map((d) => (
+              <article key={d.dishId}>
+                <small>
+                  {d.cuisine} · {d.vegType}
+                </small>
+                <h3>{d.dish}</h3>
+                <div>
+                  {d.restaurant} · ★ {d.rating}
+                </div>
+                <p>
+                  Spice {d.spice}/5 ·{" "}
+                  {d.allergens.length
+                    ? "Contains " + d.allergens.join(", ").replaceAll("_", " ")
+                    : "No listed allergens"}
+                </p>
+                <footer>
+                  <b>₹{d.price}</b>~{d.eta} min
+                </footer>
+              </article>
+            ))}
+          </div>
+          <footer>
+            <button disabled={!offset} onClick={() => page(offset - 12)}>
+              Previous
+            </button>
+            <span>Page {1 + offset / 12}</span>
+            <button
+              disabled={data.nextOffset === null}
+              onClick={() => page(data.nextOffset!)}
+            >
+              Next
+            </button>
+          </footer>
+        </>
+      )}
+    </main>
+  );
+}
+function App() {
+  const [edit, set] = useState(false);
+  const { data, isPending, error } = useQuery({
+    queryKey: ["profile"],
+    queryFn: async () =>
+      (await request<{ profile: Profile | null } | undefined>("profile")) ??
+      null,
+  });
+  const logout = useMutation({
+    mutationFn: () => request("auth/sign-out", {}),
+    onSuccess: () => {
+      set(false);
+      cache.clear();
+      cache.setQueryData(["profile"], null);
+    },
+  });
+  return (
+    <>
+      <header>
+        <b>
+          ✦ Twiggy <em>Genie</em>
+        </b>
+        {data && (
+          <nav>
+            {data.profile && !edit && (
+              <button className="link" onClick={() => set(true)}>
+                Preferences
+              </button>
+            )}
+            <button className="link" onClick={() => logout.mutate()}>
+              Sign out
+            </button>
+          </nav>
+        )}
+      </header>
+      {logout.error && <strong>{logout.error.message}</strong>}
+      {isPending ? (
+        <p>Loading…</p>
+      ) : error ? (
+        <strong>{error.message}</strong>
+      ) : !data ? (
+        <Login />
+      ) : edit || !data.profile ? (
+        <Preferences p={data.profile} close={() => set(false)} />
+      ) : (
+        <Discover p={data.profile} />
+      )}
+    </>
+  );
+}
+createRoot(document.getElementById("root")!).render(
+  <QueryClientProvider client={cache}>
+    <App />
+  </QueryClientProvider>,
+);

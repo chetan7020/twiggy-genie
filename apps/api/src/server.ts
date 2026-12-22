@@ -1,0 +1,17 @@
+import { Pool } from "pg";
+import { createApp } from "./app.js";
+const {
+  DATABASE_URL,
+  BETTER_AUTH_SECRET,
+  PORT = "3000",
+  APP_ORIGIN = "http://localhost:3000",
+} = process.env;
+if (!DATABASE_URL || !BETTER_AUTH_SECRET)
+  throw Error("Set DATABASE_URL and BETTER_AUTH_SECRET in .env");
+const pool = new Pool({ connectionString: DATABASE_URL, max: 8 });
+const server = createApp(pool, APP_ORIGIN, BETTER_AUTH_SECRET).listen(
+  Number(PORT),
+  () => console.log("Twiggy", APP_ORIGIN),
+);
+for (const signal of ["SIGINT", "SIGTERM"])
+  process.once(signal, () => server.close(() => void pool.end()));

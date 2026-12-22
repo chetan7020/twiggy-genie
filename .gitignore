@@ -1,0 +1,12 @@
+node_modules/
+dist/
+*.log
+*.zip
+.env*
+!.env.example
+twiggy_genie_v1/
+coverage/
+*.pem
+*.key
+*.tsbuildinfo
+.DS_Store
