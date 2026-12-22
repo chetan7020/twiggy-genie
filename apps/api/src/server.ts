@@ -1,3 +1,4 @@
+import { expireThreads } from "./memory.js";
 import { modelSettings } from "./model.js";
 const settings = modelSettings();
 console.log(
@@ -33,6 +34,7 @@ const timer = setInterval(async () => {
   running = true;
   try {
     await tick(pool);
+    await expireThreads(pool);
   } catch {
     console.error("Order simulator tick failed");
   } finally {

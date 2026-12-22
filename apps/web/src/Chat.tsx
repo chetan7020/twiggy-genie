@@ -11,12 +11,46 @@ export function Chat() {
   const [draft, type] = useState("");
   const log = useRef<HTMLDivElement>(null);
   const active = useRef<AbortController | null>(null);
-  useEffect(() => () => active.current?.abort(), []);
+  useEffect(() => {
+    const controller = new AbortController();
+    const saved = sessionStorage.getItem("genie-turn");
+    if (saved) {
+      wait(true);
+      fetch("/api/chat/resume", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ turn: saved }),
+        signal: controller.signal,
+      })
+        .then(async (r) => {
+          if (!r.ok) {
+            sessionStorage.removeItem("genie-turn");
+            return;
+          }
+          const { history }: { history: string[] } = await r.json();
+          next(saved);
+          set(
+            history.flatMap((message, i) =>
+              i % 2 ? [] : [{ message, reply: history[i + 1], tools: [] }],
+            ),
+          );
+        })
+        .catch(() => {})
+        .finally(() => {
+          if (!controller.signal.aborted) wait(false);
+        });
+    }
+    return () => {
+      controller.abort();
+      active.current?.abort();
+    };
+  }, []);
   useEffect(() => {
     if (log.current) log.current.scrollTop = log.current.scrollHeight;
   }, [messages]);
   async function send(message: string) {
     if (!message.trim() || busy) return;
+    sessionStorage.removeItem("genie-turn");
     const controller = new AbortController();
     active.current = controller;
     wait(true);
@@ -60,6 +94,7 @@ export function Chat() {
           if (event.type === "done") {
             current.reply = event.text;
             next(event.turn);
+            sessionStorage.setItem("genie-turn", event.turn);
             finished = true;
           }
           if (event.type === "error") {
@@ -97,6 +132,7 @@ export function Chat() {
             className="link"
             disabled={busy}
             onClick={() => {
+              sessionStorage.removeItem("genie-turn");
               set([]);
               next(undefined);
               type("");

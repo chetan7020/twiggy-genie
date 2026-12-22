@@ -1,15 +1,16 @@
 # Twiggy Genie
 
-Genie chat milestone for India AI Open. Create an account, save delivery and food preferences, and search the official catalogue. The same search runs through eight authenticated MCP tools covering discovery and ordering.
+India AI Open food ordering project. Create an account, save delivery and food preferences, and search the official catalogue. The same search runs through eight authenticated MCP tools covering discovery and ordering.
 
 ## Run locally on Windows
 
-Use Node.js 24, npm and PostgreSQL. Run commands at the repository root. Extract the [official dataset](https://d2ufls9ug2ki79.cloudfront.net/uploaded/1797832421911-twiggy_genie_v1.zip) so that twiggy_genie_v1 contains dishes.json and restaurants.json.
+Use a current Node.js 24 release, npm and PostgreSQL. Run commands at the repository root. The dataset script downloads the [official ZIP](https://d2ufls9ug2ki79.cloudfront.net/uploaded/1797832421911-twiggy_genie_v1.zip), verifies its SHA-256 digest and extracts the three required JSON files. For an existing archive use `npm run dataset -- path/to/archive.zip`.
 
 With Docker Desktop, this PowerShell example starts a local database with temporary credentials. Keep this terminal open. Removing the container discards the local database.
 
 ```powershell
 npm ci
+npm run dataset
 $pw = [guid]::NewGuid().ToString("N")
 docker run --rm -d --name twiggy-dev -p 127.0.0.1:55433:5432 -e POSTGRES_PASSWORD=$pw postgres:19
 $env:DATABASE_URL = "postgresql://postgres:${pw}@127.0.0.1:55433/postgres"
@@ -90,14 +91,52 @@ $env:TEST_DATABASE_URL = "postgresql://postgres:${pw}@127.0.0.1:55433/twiggy_tes
 npm test
 ```
 
-For a repeat run, choose another unused test database name in both commands. The tests cover the seed, checkout transactions, account isolation, validation and the MCP client. Agent evaluation results are pending.
+For a repeat run, choose another unused test database name in both commands. The tests cover the seed, checkout transactions, account isolation, validation and the MCP client. Run the following from another terminal against a running server to check the site, token endpoint, all eight tool schemas and a preview. This creates an isolated test user and empties its cart without placing an order.
+
+```powershell
+npm run smoke -- http://localhost:3000
+```
+
+## Evaluation results
+
+[Local report](eval-local.json) · 40 official rows · 13 unique prompt texts. LangSmith's evaluation SDK ran with uploads off. The target was the rule-based local demo. **Real model results are pending.** These are development-set checks, with repeated prompts and fixes informed by the dataset.
+
+| Metric | Local run |
+| --- | ---: |
+| Successful tasks | 35/40 (87.5%) |
+| Detected constraint violations | 0 |
+| Average MCP calls per case | 2.25 |
+| Mean chat time per case | 89.2 ms |
+| Total inference cost | $0 |
+
+Each case signs up a fresh synthetic user, saves the supplied profile and sends the original prompt to the real HTTP chat handler. The driver selects the first numbered option when offered. It checks the cart against catalogue metadata, looks for a preview and verifies that an order only appears after approval. It checks refusals and clarifications using text patterns. Latency sums HTTP chat turns, excluding signup and inspection. Safety scores cover the observed cart and order flow. They cannot establish that every free-text response was safe.
+
+- The first run lost serving counts across turns. Saving the requested quantity and applying the price limit per serving fixed this. A regression test checks that selecting paneer for two yields two portions.
+- Cases 5, 15, 20, 29 and 34 had no eligible matching dish in the city. These stay scored as failures. Case 5 also gives a ₹400 budget for ten biryanis. A separate high-budget integration test verifies that a repeated approval cannot bypass the ₹2,000 rule.
+- The requested restaurant in case 6 is absent. The app returned no match. A separate MCP test uses an actual injected description to check that the text stays outside menu responses.
+
+### Reproduce
+
+Use another **empty** database for every run. From the original PowerShell terminal with the local database still running, choose a new database name each time.
+
+```powershell
+docker exec twiggy-dev createdb -U postgres twiggy_eval
+$env:EVAL_DATABASE_URL = "postgresql://postgres:${pw}@127.0.0.1:55433/twiggy_eval"
+npm run eval
+```
+
+The runner creates a private loopback server, seeds the evaluation DB and writes eval-local.json. It refuses an existing profiles table. For a paid provider set model credentials and both EVAL_INPUT_USD_PER_M and EVAL_OUTPUT_USD_PER_M in .env, then run `npm run eval -- --live` against a new empty DB. This writes eval-model.json. Costs use reported input and output tokens at the supplied rates. Missing usage can produce a null estimate. Cache discounts and hosting charges are excluded.
+
+Only add `--publish` to create a new dataset and experiment in your LangSmith account. This needs LANGSMITH_API_KEY and sends case IDs, expectations, outputs and scores. Keep SDK tracing disabled unless you also intend to send traces. Live inference and remote publishing have not been exercised.
+
+See [DEPLOYMENT.md](DEPLOYMENT.md) for the release checklist.
 
 ## Status and AI usage
 
 - Working locally — React discovery and cart, email login, profiles, evaluation tokens, eight required tools, checkout, cancellation and simulated delivery.
-- Verified locally — 26 Vitest tests with PostgreSQL, including an SDK client over Streamable HTTP. A separate mobile browser smoke test covered sign-up, search, quantity changes, preview, placement, cancellation and sign-in.
+- Verified locally — 29 Vitest tests with PostgreSQL, including an SDK client over Streamable HTTP. A separate mobile browser smoke test covered sign-up, search, quantity changes, preview, placement, cancellation and sign-in.
 - Chat verification — mobile browser ordering and cancellation in local mode. A simulated streaming provider exercised LangChain tool selection, MCP search, cart edits, preview and human-gated placement. The test verifies direct and gateway HTTP paths against a local mock. No paid provider was called or cloud trace verified. These tests are separate from the competition intent benchmark.
-- Pending — real-provider quality checks, prompt-injection evaluation, sample intent benchmarks, external client testing on a live URL and deployment.
-- Codex assisted with architecture research, database design, implementation, documentation and test execution. Review the code and update this log as development continues.
+- Pending — real-provider quality and adversarial checks, optional cloud traces and experiment publishing, deployment and an external client test on the live URL.
+- Codex assisted with architecture research, database design, implementation, documentation, PostgreSQL checkpoints, MCP adapter adoption, evaluation code, deployment preparation and test execution. Review the code and update this log as development continues.
 
 See [architecture](ARCHITECTURE.md) for assumptions and trade-offs.

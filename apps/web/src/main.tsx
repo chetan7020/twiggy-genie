@@ -557,6 +557,7 @@ function App() {
     mutationFn: () => request("auth/sign-out", {}),
     onSuccess: () => {
       set(false);
+      sessionStorage.removeItem("genie-turn");
       cache.clear();
       cache.setQueryData(["profile"], null);
     },

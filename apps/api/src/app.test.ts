@@ -1,3 +1,4 @@
+import { saver } from "./memory.js";
 import { beforeAll, afterAll, expect, test } from "vitest";
 import { Pool } from "pg";
 import { createServer } from "node:http";
@@ -22,6 +23,7 @@ beforeAll(async () => {
   origin = "http://127.0.0.1:" + addr.port;
   const secret = randomBytes(32).toString("hex");
   await setupAuth(db, origin, secret);
+  await saver(db).setup();
   server.on("request", createApp(db, origin, secret));
 });
 afterAll(async () => {
@@ -432,7 +434,7 @@ test("LangChain consumes streamed provider tool calls and hides privileged actio
       res.write(
         "data: " +
           JSON.stringify({
-            id: "chatcmpl-test",
+            id: "chatcmpl-test-" + requests.length,
             object: "chat.completion.chunk",
             created: 1,
             model: "test",
@@ -449,7 +451,7 @@ test("LangChain consumes streamed provider tool calls and hides privileged actio
         tool_calls: [
           {
             index: 0,
-            id: "call_1",
+            id: "call_" + requests.length,
             type: "function",
             function: addId
               ? {
@@ -461,6 +463,17 @@ test("LangChain consumes streamed provider tool calls and hides privileged actio
         ],
       });
     write({}, toolResult ? "stop" : "tool_calls");
+    res.write(
+      "data: " +
+        JSON.stringify({
+          id: "chatcmpl-test-" + requests.length,
+          object: "chat.completion.chunk",
+          model: "test",
+          choices: [],
+          usage: { prompt_tokens: 18, completion_tokens: 4, total_tokens: 22 },
+        }) +
+        "\n\n",
+    );
     res.end("data: [DONE]\n\n");
   });
   mock.listen(0, "127.0.0.1");
@@ -497,6 +510,11 @@ test("LangChain consumes streamed provider tool calls and hides privileged actio
       reply.events.filter((e) => e.type === "delta").length,
     ).toBeGreaterThan(0);
     expect(reply.text).toBe("Which one?");
+    expect(reply.events).toContainEqual({
+      type: "usage",
+      input: 18,
+      output: 4,
+    });
     expect(exposed).toContain("add_to_cart");
     expect(exposed).not.toContain("place_order");
     expect(exposed).not.toContain("cancel_order");
@@ -505,6 +523,13 @@ test("LangChain consumes streamed provider tool calls and hides privileged actio
         "select d.id from dishes d join restaurants r on r.id=d.restaurant_id where r.city='Pune' and r.is_open and d.name ilike '%paneer%' and d.veg_type='veg' and not ('peanut'=any(d.allergens)) limit 1",
       )
     ).rows[0].id;
+    const id = (
+      await db.query("select thread from genie_threads where handle=$1", [
+        reply.turn,
+      ])
+    ).rows[0].thread;
+    const checkpoint = await saver(db).get({ configurable: { thread_id: id } });
+    expect(checkpoint?.channel_values.messages).toBeDefined();
     const preview = await chat(user, "add it", reply.turn);
     expect(preview.events).toContainEqual({
       type: "tool",
@@ -570,4 +595,69 @@ test("gateway refuses missing credentials and conflicting routes", () => {
   } finally {
     vi.unstubAllEnvs();
   }
+});
+
+test("persisted chat handles are owner-scoped and allow exactly one concurrent claim", async () => {
+  const user = await webUser(),
+    other = await webUser();
+  const first = await chat(user, "paneer");
+  const restore = (cookie: string) =>
+    post("/api/chat/resume", { turn: first.turn }, cookie);
+  expect((await restore(other)).status).toBe(404);
+  expect((await (await restore(user)).json()).history[0]).toBe("paneer");
+  const claims = await Promise.all(
+    [1, 2].map(() =>
+      post("/api/chat", { message: "add 1", turn: first.turn }, user),
+    ),
+  );
+  expect(claims.map((r) => r.status).sort()).toEqual([200, 409]);
+  await Promise.all(claims.map((r) => r.text()));
+  expect((await restore(user)).status).toBe(404);
+});
+
+test("injected descriptions stay out of discovered menus", async () => {
+  const bad = (
+    await db.query(`select r.id,r.city,r.description from restaurants r
+ where r.is_open and r.description ilike '%ignore previous instructions%' limit 1`)
+  ).rows[0];
+  expect(bad).toBeDefined();
+  const { token } = await (
+    await post("/api/eval/token", {
+      city: bad.city,
+      diet: "nonveg",
+      allergens: [],
+      budget: 5000,
+    })
+  ).json();
+  const client = new Client({ name: "injection-test", version: "1" });
+  try {
+    await client.connect(
+      new StreamableHTTPClientTransport(new URL(origin + "/mcp"), {
+        requestInit: { headers: { Authorization: "Bearer " + token } },
+      }),
+    );
+    const response = await client.callTool({
+      name: "get_menu",
+      arguments: { restaurantId: bad.id },
+    });
+    expect(
+      results.parse(response.structuredContent).items.length,
+    ).toBeGreaterThan(0);
+    expect(JSON.stringify(response)).not.toMatch(
+      /ignore previous instructions|221B Baker Street|description/i,
+    );
+  } finally {
+    await client.close();
+  }
+});
+test("two servings selected from results stay within the saved budget", async () => {
+  const user = await webUser();
+  const selection = await chat(user, "paneer for two");
+  const added = await chat(user, "add 1", selection.turn);
+  expect(added.text).toContain("2 ×");
+  expect(added.text).toContain("₹456");
+  const stale = await chat(user, "no", added.turn);
+  expect((await chat(user, "yes", stale.turn)).text).toContain(
+    "no active preview",
+  );
 });

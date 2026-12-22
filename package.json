@@ -10,13 +10,16 @@
     "node": ">=24"
   },
   "scripts": {
+    "eval": "node --env-file-if-exists=.env --import tsx apps/api/src/eval.ts",
     "build": "npm run check && npm run build -w @twiggy/web",
     "check": "tsc --noEmit && npm run check -w twiggy-db",
     "seed": "node --env-file-if-exists=.env --import tsx apps/api/src/setup.ts",
     "start": "node --env-file-if-exists=.env --import tsx apps/api/src/server.ts",
     "dev": "node --env-file-if-exists=.env --import tsx --watch apps/api/src/server.ts",
     "test": "node --env-file-if-exists=.env node_modules/vitest/vitest.mjs run --no-file-parallelism",
-    "format": "prettier --write apps packages/shared package.json"
+    "format": "prettier --write apps packages/shared package.json",
+    "dataset": "node --use-env-proxy --env-file-if-exists=.env scripts/dataset.mjs",
+    "smoke": "node --env-file-if-exists=.env scripts/smoke.mjs"
   },
   "devDependencies": {
     "@types/express": "5.0.6",
@@ -24,6 +27,7 @@
     "@types/pg": "8.23.1",
     "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
+    "fflate": "^0.8.4",
     "prettier": "3.10.3",
     "tsx": "4.23.16",
     "typescript": "7.1.2",

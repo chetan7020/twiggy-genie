@@ -10,3 +10,4 @@ coverage/
 *.key
 *.tsbuildinfo
 .DS_Store
+eval-model.json

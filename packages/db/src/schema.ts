@@ -218,3 +218,19 @@ export const tokens = pgTable(
   },
   (t) => [index("mcp_expiry").on(t.expires_at)],
 );
+
+// The single-use handle gates human replies independently of agent checkpoints.
+export const conversations = pgTable(
+  "genie_threads",
+  {
+    thread: uuid().primaryKey(),
+    subject: text().notNull(),
+    handle: uuid().unique(),
+    state: jsonb().notNull(),
+    expires_at: instant(),
+  },
+  (t) => [
+    index("genie_expiry").on(t.expires_at),
+    index("genie_subject").on(t.subject),
+  ],
+);

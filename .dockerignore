@@ -1,0 +1,10 @@
+.git
+**/node_modules
+**/dist
+**/.env*
+twiggy_genie_v1
+*.zip
+*.log
+*.key
+*.pem
+eval-*.json

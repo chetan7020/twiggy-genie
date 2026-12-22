@@ -18,7 +18,7 @@ import {
 } from "@twiggy/shared";
 import { webAuth, issueToken, bearer, profile, save } from "./auth.js";
 import { discover } from "./discover.js";
-import { ZodError } from "zod";
+import { z, ZodError } from "zod";
 import { fileURLToPath } from "node:url";
 const reply = (data: Results) => ({
   content: [{ type: "text" as const, text: JSON.stringify(data) }],
@@ -133,6 +133,20 @@ export function createApp(db: Pool, origin: string, secret: string) {
       else if (!["query", "cuisine"].includes(k)) input[k] = Number(v);
     }
     res.json(await discover(db, p, search.parse(input)));
+  });
+  app.post("/api/chat/resume", async (req, res) => {
+    const { turn } = z.strictObject({ turn: z.uuid() }).parse(req.body);
+    const row = (
+      await db.query(
+        "select state->'history' history from genie_threads where subject=$1 and handle=$2 and expires_at>now()",
+        [res.locals.uid, turn],
+      )
+    ).rows[0];
+    if (!row) {
+      res.sendStatus(404);
+      return;
+    }
+    res.json(row);
   });
   app.post(
     "/api/chat",
