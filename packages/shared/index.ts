@@ -68,3 +68,60 @@ export const results = z.object({
   ),
 });
 export type Results = z.infer<typeof results>;
+
+export const editCart = z.strictObject({
+  dishId: z.string().regex(/^D\d{4}$/),
+  quantity: z
+    .int()
+    .min(0)
+    .max(99)
+    .default(1)
+    .describe("Absolute quantity. Zero removes the dish."),
+  version: z.int().nonnegative().optional(),
+});
+export const cartResult = z.object({
+  restaurantId: z.string().nullable(),
+  version: z.int(),
+  total: z.number(),
+  items: z.array(
+    z.object({
+      dishId: z.string(),
+      name: z.string(),
+      price: z.number(),
+      quantity: z.int(),
+    }),
+  ),
+});
+export const previewResult = cartResult.extend({
+  confirmationId: z.uuid(),
+  expiresAt: z.string(),
+  requiresSecondConfirmation: z.boolean(),
+});
+export const placeInput = z.strictObject({
+  confirmationId: z.uuid(),
+  secondConfirmationId: z.uuid().optional(),
+});
+export const orderInput = z.strictObject({ orderId: z.uuid() });
+export const stages = [
+  "PLACED",
+  "ACCEPTED",
+  "PREPARING",
+  "OUT_FOR_DELIVERY",
+  "DELIVERED",
+] as const;
+export const orderResult = z.object({
+  orderId: z.uuid(),
+  status: z.enum([...stages, "CANCELLED"]),
+  total: z.number(),
+  placedAt: z.string(),
+  canCancel: z.boolean(),
+});
+export const placementResult = z.object({
+  order: orderResult.nullable(),
+  secondConfirmationId: z.uuid().nullable(),
+  message: z.string(),
+});
+export type Cart = z.infer<typeof cartResult>;
+export type Preview = z.infer<typeof previewResult>;
+export type Order = z.infer<typeof orderResult>;
+export type Placement = z.infer<typeof placementResult>;

@@ -1,6 +1,6 @@
 # Twiggy Genie
 
-First working milestone for India AI Open. Create an account, save delivery and food preferences, and search the official catalogue. The same search runs through two authenticated MCP tools.
+Commerce and MCP milestone for India AI Open. Create an account, save delivery and food preferences, and search the official catalogue. The same search runs through eight authenticated MCP tools covering discovery and ordering.
 
 ## Run locally on Windows
 
@@ -43,6 +43,13 @@ Use a Streamable HTTP client with http://localhost:3000/mcp and Authorization se
 1. Call search_restaurants with `{"priceBelowRupees":300,"minSpice":2,"maxEtaMinutes":30}`.
 2. Pass a returned restaurantId to get_menu. Both tools filter by the authenticated user's profile.
 
+3. Call add_to_cart with a returned dishId and quantity. Quantity is absolute, so 2 means two in total and 0 removes the item. Use view_cart to get the current version for optional optimistic concurrency checks.
+4. Call preview_order with an empty object. Show the items and total, then wait for explicit approval. Only then call place_order with the returned confirmationId. The preview lasts five minutes.
+5. Above ₹2,000 the first call returns a null order and a secondConfirmationId. Ask again. After another explicit yes, send both IDs to place_order. Retrying the first call alone never places a high-value order.
+6. Use order.orderId as orderId for track_order or cancel_order. Cancellation is available before PREPARING. These are simulated orders.
+
+The browser also supports ordering. Click Add on a dish, adjust quantities, preview, then confirm. The cart panel shows the five most recent orders and refreshes every five seconds while open. Web sessions and evaluation tokens have separate profiles.
+
 ## Tests
 
 Use a fresh, disposable database every run. The suite changes catalogue rows and refuses a database containing profiles. In the original shell after stopping the server with Ctrl+C, run the following.
@@ -57,9 +64,9 @@ For a repeat run, choose another unused test database name in both commands. The
 
 ## Status and AI usage
 
-- Working locally — React discovery, email login, profiles, evaluation tokens, search_restaurants and get_menu.
-- Database only — cart edits, previews, approvals and order placement.
-- Pending — six remaining required tools, order simulation, Genie chat and live cart, prompt-injection evaluation, sample intent benchmarks and deployment.
+- Working locally — React discovery and cart, email login, profiles, evaluation tokens, eight required tools, checkout, cancellation and simulated delivery.
+- Verified locally — 22 Vitest tests with PostgreSQL, including an SDK client over Streamable HTTP. A separate mobile browser smoke test covered sign-up, search, quantity changes, preview, placement, cancellation and sign-in.
+- Pending — Genie chat and tool traces, user approval handling in the agent, prompt-injection evaluation, sample intent benchmarks, external client testing on a live URL and deployment.
 - Codex assisted with architecture research, database design, implementation, documentation and test execution. Review the code and update this log as development continues.
 
 See [architecture](ARCHITECTURE.md) for assumptions and trade-offs.

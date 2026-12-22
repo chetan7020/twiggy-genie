@@ -47,12 +47,13 @@ const columns =
 export async function bearer(
   db: Pool,
   header?: string,
-): Promise<Profile | undefined> {
+): Promise<(Profile & { id: string }) | undefined> {
   const token = header?.match(/^Bearer ([A-Za-z0-9_-]{43})$/i)?.[1];
   if (!token) return;
   return (
     await db.query(
       "select " +
+        "p.id," +
         columns +
         " from profiles p join mcp_tokens t on t.owner_id=p.id where t.digest=$1 and t.expires_at>now()",
       [digest(token)],

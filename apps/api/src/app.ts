@@ -1,3 +1,5 @@
+import { registerOrdering, commerceRoutes } from "./ordering.js";
+import { knownError } from "./commerce.js";
 import express from "express";
 import type { Pool } from "pg";
 import helmet from "helmet";
@@ -81,6 +83,7 @@ export function createApp(db: Pool, origin: string, secret: string) {
       async ({ restaurantId }) =>
         reply(await discover(db, p, search.parse({ limit: 30 }), restaurantId)),
     );
+    registerOrdering(server, db, p.id);
     const transport = new NodeStreamableHTTPServerTransport({
       sessionIdGenerator: undefined,
     });
@@ -130,26 +133,28 @@ export function createApp(db: Pool, origin: string, secret: string) {
     }
     res.json(await discover(db, p, search.parse(input)));
   });
+  app.use("/api", commerceRoutes(db));
   app.use(
     express.static(fileURLToPath(new URL("../../web/dist", import.meta.url))),
   );
   app.use(((err, req, res, next) => {
     if (res.headersSent) return next(err);
+    const code = knownError(err);
+    if (code) {
+      res.status(code === "NOT_FOUND" ? 404 : 409).json({ error: code });
+      return;
+    }
     if (err instanceof ZodError) {
-      res
-        .status(400)
-        .json({
-          error: "Check your input",
-          fields: err.issues.map((i) => i.path.join(".")),
-        });
+      res.status(400).json({
+        error: "Check your input",
+        fields: err.issues.map((i) => i.path.join(".")),
+      });
       return;
     }
     const status = err.status === 400 || err.status === 413 ? err.status : 500;
-    res
-      .status(status)
-      .json({
-        error: status === 500 ? "Service unavailable" : "Invalid request",
-      });
+    res.status(status).json({
+      error: status === 500 ? "Service unavailable" : "Invalid request",
+    });
   }) as express.ErrorRequestHandler);
   return app;
 }

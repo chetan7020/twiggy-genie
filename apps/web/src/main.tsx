@@ -241,7 +241,185 @@ function Preferences({ p, close }: { p: Profile | null; close: () => void }) {
     </form>
   );
 }
+import type { Cart, Preview, Placement, Order } from "@twiggy/shared";
+function useBasket() {
+  const [open, show] = useState(false);
+  const [preview, setPreview] = useState<Preview>();
+  const [second, setSecond] = useState<string>();
+  const [error, fail] = useState("");
+  const cart = useQuery({
+    queryKey: ["cart"],
+    queryFn: () => request<Cart>("cart"),
+  });
+  const orders = useQuery({
+    queryKey: ["orders"],
+    queryFn: () => request<Order[]>("orders"),
+    refetchInterval: open ? 5000 : false,
+    enabled: open,
+  });
+  function reset() {
+    setPreview(undefined);
+    setSecond(undefined);
+  }
+  const action = useMutation({
+    mutationFn: async (fn: () => Promise<void>) => {
+      fail("");
+      await fn();
+    },
+    onError: (e) => {
+      fail(e.message.replaceAll("_", " ").toLowerCase());
+      reset();
+      void cart.refetch();
+      void orders.refetch();
+    },
+  });
+  function change(dishId: string, quantity: number) {
+    show(true);
+    action.mutate(async () => {
+      reset();
+      const next = await request<Cart>(
+        "cart/items/" + dishId,
+        { quantity, version: cart.data?.version },
+        "PUT",
+      );
+      cache.setQueryData(["cart"], next);
+    });
+  }
+  function confirm() {
+    if (!preview) return;
+    action.mutate(async () => {
+      const result = await request<Placement>("orders", {
+        confirmationId: preview.confirmationId,
+        secondConfirmationId: second,
+      });
+      if (result.secondConfirmationId) {
+        setSecond(result.secondConfirmationId);
+        return;
+      }
+      reset();
+      await Promise.all([cart.refetch(), orders.refetch()]);
+    });
+  }
+  const data = preview ?? cart.data;
+  const busy = action.isPending;
+  const count = cart.data?.items.reduce((n, i) => n + i.quantity, 0) ?? 0;
+  const panel = (
+    <section className="basket">
+      <button
+        className="basketToggle"
+        aria-expanded={open}
+        onClick={() => show(!open)}
+      >
+        Cart ({count}) · ₹{cart.data?.total ?? 0} {open ? "↑" : "↓"}
+      </button>
+      {open && (
+        <div className="tray">
+          <h2>{preview ? "Review your order" : "Your cart"}</h2>
+          {(error || cart.error || orders.error) && (
+            <strong role="alert">
+              {error || cart.error?.message || orders.error?.message}
+            </strong>
+          )}
+          {data?.items.length === 0 && <p>Your cart is empty.</p>}
+          {data?.items.map((i) => (
+            <div className="line" key={i.dishId}>
+              <span>
+                {i.name}
+                <br />₹{i.price} × {i.quantity}
+              </span>
+              {!preview && (
+                <div>
+                  <button
+                    aria-label={"Decrease " + i.name}
+                    disabled={busy}
+                    onClick={() => change(i.dishId, i.quantity - 1)}
+                  >
+                    −
+                  </button>
+                  <button
+                    aria-label={"Increase " + i.name}
+                    disabled={busy || i.quantity >= 99}
+                    onClick={() => change(i.dishId, i.quantity + 1)}
+                  >
+                    +
+                  </button>
+                </div>
+              )}
+            </div>
+          ))}
+          {!!data?.items.length && (
+            <>
+              <h3>Total ₹{data.total}</h3>
+              {preview ? (
+                <>
+                  <p>
+                    Valid until{" "}
+                    {new Date(preview.expiresAt).toLocaleTimeString()}.{" "}
+                    {second
+                      ? "This exceeds ₹2,000. Confirm again to place the order."
+                      : "Place this simulated order?"}
+                  </p>
+                  <button disabled={busy} onClick={confirm}>
+                    {second ? "Yes, confirm again" : "Yes, place order"}
+                  </button>
+                  <button className="link" disabled={busy} onClick={reset}>
+                    Back to cart
+                  </button>
+                </>
+              ) : (
+                <button
+                  disabled={busy}
+                  onClick={() =>
+                    action.mutate(async () =>
+                      setPreview(await request<Preview>("previews", {})),
+                    )
+                  }
+                >
+                  Preview order
+                </button>
+              )}
+            </>
+          )}
+          {!!orders.data?.length && <h3>Recent orders</h3>}
+          {orders.data?.map((o) => (
+            <div className="line" key={o.orderId}>
+              <span>
+                ₹{o.total} · {o.status.replaceAll("_", " ")}
+                <br />
+                <small>#{o.orderId.slice(0, 8)}</small>
+              </span>
+              {o.canCancel && (
+                <button
+                  disabled={busy}
+                  className="link"
+                  onClick={() =>
+                    action.mutate(async () => {
+                      await request("orders/" + o.orderId + "/cancel", {});
+                      await orders.refetch();
+                    })
+                  }
+                >
+                  Cancel order
+                </button>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+    </section>
+  );
+  return {
+    panel,
+    add: (id: string) =>
+      change(
+        id,
+        (cart.data?.items.find((i) => i.dishId === id)?.quantity ?? 0) + 1,
+      ),
+    busy: busy || cart.isPending || !!cart.error,
+  };
+}
 function Discover({ p }: { p: Profile }) {
+  const basket = useBasket();
   const [filters, set] = useState("");
   const [offset, page] = useState(0);
   const { data, isPending, error } = useQuery({
@@ -250,6 +428,7 @@ function Discover({ p }: { p: Profile }) {
   });
   return (
     <main>
+      {basket.panel}
       <small>
         {p.city} • {p.diet} • ₹{p.budget} budget
       </small>
@@ -336,7 +515,13 @@ function Discover({ p }: { p: Profile }) {
                     : "No listed allergens"}
                 </p>
                 <footer>
-                  <b>₹{d.price}</b>~{d.eta} min
+                  <b>₹{d.price}</b>~{d.eta} min{" "}
+                  <button
+                    disabled={basket.busy}
+                    onClick={() => basket.add(d.dishId)}
+                  >
+                    Add
+                  </button>
                 </footer>
               </article>
             ))}

@@ -1,3 +1,4 @@
+import { tick } from "./commerce.js";
 import { Pool } from "pg";
 import { createApp } from "./app.js";
 const {
@@ -13,5 +14,20 @@ const server = createApp(pool, APP_ORIGIN, BETTER_AUTH_SECRET).listen(
   Number(PORT),
   () => console.log("Twiggy", APP_ORIGIN),
 );
+let running = false;
+const timer = setInterval(async () => {
+  if (running) return;
+  running = true;
+  try {
+    await tick(pool);
+  } catch {
+    console.error("Order simulator tick failed");
+  } finally {
+    running = false;
+  }
+}, 5000);
 for (const signal of ["SIGINT", "SIGTERM"])
-  process.once(signal, () => server.close(() => void pool.end()));
+  process.once(signal, () => {
+    clearInterval(timer);
+    server.close(() => void pool.end());
+  });

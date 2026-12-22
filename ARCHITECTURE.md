@@ -9,6 +9,10 @@ flowchart TD
   T --> D[Discovery service]
   S --> D
   D --> DB[(PostgreSQL)]
+  S --> C[Cart and order service]
+  T --> C
+  C --> DB
+  Simulator --> DB
 ```
 
 Express serves the Vite build and both interfaces on one origin. Both adapters call the same TypeScript function in apps/api/src/discover.ts. A separate HTTP call between MCP and REST would repeat validation and identity handling within the same process. Shared Zod schemas define the inputs and results.
@@ -17,7 +21,7 @@ Express serves the Vite build and both interfaces on one origin. Both adapters c
 
 Better Auth stores web identities and sessions. A profile subject uses a web prefix plus the session user ID. Each evaluation request creates a separate profile with a random subject. Only a digest of the opaque bearer token is stored in mcp_tokens. Browser accounts do not yet issue MCP tokens.
 
-Each restaurant has many dishes. A profile owns carts, each tied to one restaurant. Cart lines reference dishes. Preview records preserve cart versions, amounts and snapshots. Approval records reference previews. Orders and order events support a future simulator. Drizzle migrations live in packages/db/drizzle. Money is stored in paise.
+Each restaurant has many dishes. A profile owns carts, each tied to one restaurant. Cart lines reference dishes. Preview records preserve cart versions, amounts and snapshots. Approval records reference previews. Orders and order events record simulated progress. Drizzle migrations live in packages/db/drizzle. Money is stored in paise.
 
 ## Search decisions
 
@@ -26,6 +30,29 @@ Each restaurant has many dishes. A profile owns carts, each tied to one restaura
 - Add prep time to straight-line travel at an assumed 25 km/h, rounding travel up to minutes. Without coordinates use the mean restaurant location in the city and flag estimatedLocation. The app does not geocode addresses.
 - Keep raw restaurant descriptions out of the results. Treat all returned text as untrusted when implementing Genie.
 
-## Next integration
+## Commerce interface
 
-Connect cart and checkout to authenticated profile IDs. The database module checks cart ownership, diet, allergens, price and version. A preview expires after five minutes. Before exposing placement, bind approvals to explicit user actions, including the additional approval above ₹2,000. Test retries and stale previews through MCP. Add tracking, cancellation and the simulator, then run the same tools from Genie.
+Both adapters pass an authenticated profile ID to the same commerce functions. The browser uses session cookies. External MCP clients use bearer tokens. The MCP contract requires eight named tools. The REST paths below are local design choices.
+
+| MCP tool | Browser API |
+| --- | --- |
+| search_restaurants | GET /api/dishes |
+| get_menu | GET /api/restaurants/:restaurantId/menu |
+| view_cart | GET /api/cart |
+| add_to_cart | PUT /api/cart/items/:dishId |
+| preview_order | POST /api/previews |
+| place_order | POST /api/orders |
+| track_order | GET /api/orders/:orderId |
+| cancel_order | POST /api/orders/:orderId/cancel |
+
+GET /api/orders lists the last five orders. The cart accepts one restaurant at a time. Removing the last item retires the cart. A profile-scoped advisory lock serializes cart creation. Row locks serialize edits and placement. Setting absolute quantities avoids accidental increments on retries. Each edit invalidates prior previews.
+
+## Approval and retries
+
+The server checks ownership, expiry, version, restaurant availability, diet, allergens, budget, prices and delivery details. A successful retry returns the existing order. A different preview cannot create another order for a retired cart.
+
+The web UI has explicit confirmation buttons. For MCP, the calling host is responsible for asking the human. A placement request with the preview ID represents that host's approval. Above ₹2,000 the first request records a receipt, and the client must return it with the preview ID on a second request. The server enforces separate calls and bound IDs. It cannot prove a person replied yes in an external chat. Genie must gate placement on new user replies when integrated.
+
+## Simulation
+
+Orders advance every 30 seconds through PLACED, ACCEPTED, PREPARING, OUT_FOR_DELIVERY and DELIVERED. These demo intervals and the cancellation cutoff at PREPARING are product choices. A five-second worker and tracking requests use PostgreSQL time to catch up missing events after downtime. A row lock protects each transition and cancellation. Repeated cancellation returns the same cancelled order.

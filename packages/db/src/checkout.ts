@@ -2,7 +2,10 @@ import type { Pool, PoolClient } from "pg";
 import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
 // Trusted service boundary. Resolve owner from auth, never from a model argument.
-async function transaction<T>(pool: Pool, fn: (db: PoolClient) => Promise<T>) {
+export async function transaction<T>(
+  pool: Pool,
+  fn: (db: PoolClient) => Promise<T>,
+) {
   const db = await pool.connect();
   try {
     await db.query("BEGIN");
@@ -28,7 +31,7 @@ async function lock(db: PoolClient, owner: string, cart: string) {
 }
 // Recalculate after every write, at preview, and again before commit.
 // Lock the profile, restaurant and menu prices until this transaction finishes.
-async function quote(db: PoolClient, owner: string, cart: string) {
+export async function quote(db: PoolClient, owner: string, cart: string) {
   const p = (
     await db.query("select * from profiles where id=$1 for share", [owner])
   ).rows[0];
@@ -98,18 +101,23 @@ export function setQuantity(
   });
 }
 export function preview(pool: Pool, owner: string, cart: string) {
-  return transaction(pool, async (db) => {
-    const c = await lock(db, owner, cart);
-    if (!c.active) throw Error("CART_CHANGED");
-    const q = await quote(db, owner, cart);
-    return (
-      await db.query(
-        `insert into previews(cart_id,owner_id,cart_version,total_paise,snapshot,expires_at)
+  return transaction(pool, (db) => previewLocked(db, owner, cart));
+}
+export async function previewLocked(
+  db: PoolClient,
+  owner: string,
+  cart: string,
+) {
+  const c = await lock(db, owner, cart);
+  if (!c.active) throw Error("CART_CHANGED");
+  const q = await quote(db, owner, cart);
+  return (
+    await db.query(
+      `insert into previews(cart_id,owner_id,cart_version,total_paise,snapshot,expires_at)
  values($1,$2,$3,$4,$5,clock_timestamp()+interval '5 minutes') returning id as confirmation_id,total_paise,expires_at,snapshot`,
-        [cart, owner, c.version, q.total, q.snapshot],
-      )
-    ).rows[0];
-  });
+      [cart, owner, c.version, q.total, q.snapshot],
+    )
+  ).rows[0];
 }
 // Only a trusted UI/client approval handler should issue this call. Reuse its
 // stable event UUID on retries. Never manufacture approval from a tool call.
@@ -145,41 +153,42 @@ export function approve(
   });
 }
 export function place(pool: Pool, owner: string, id: string) {
-  return transaction(pool, async (db) => {
-    const p = (
-      await db.query("select * from previews where id=$1 and owner_id=$2", [
-        id,
-        owner,
-      ])
-    ).rows[0];
-    if (!p) throw Error("NOT_FOUND");
-    // All attempts for a cart take the same lock. READ COMMITTED sees a winner after waiting.
-    const c = await lock(db, owner, p.cart_id);
-    const prior = (
-      await db.query(
-        "select id from orders where preview_id=$1 and owner_id=$2",
-        [id, owner],
-      )
-    ).rows[0];
-    if (prior) return prior.id as string;
-    if (!c.active || c.version !== p.cart_version) throw Error("CART_CHANGED");
-    const q = await quote(db, owner, p.cart_id);
-    if (q.total !== p.total_paise || !isDeepStrictEqual(q.snapshot, p.snapshot))
-      throw Error("NEW_PREVIEW_REQUIRED");
-    const result = await db.query(
-      `insert into orders(preview_id,cart_id,owner_id,total_paise,snapshot)
+  return transaction(pool, (db) => placeLocked(db, owner, id));
+}
+export async function placeLocked(db: PoolClient, owner: string, id: string) {
+  const p = (
+    await db.query("select * from previews where id=$1 and owner_id=$2", [
+      id,
+      owner,
+    ])
+  ).rows[0];
+  if (!p) throw Error("NOT_FOUND");
+  // All attempts for a cart take the same lock. READ COMMITTED sees a winner after waiting.
+  const c = await lock(db, owner, p.cart_id);
+  const prior = (
+    await db.query(
+      "select id from orders where preview_id=$1 and owner_id=$2",
+      [id, owner],
+    )
+  ).rows[0];
+  if (prior) return prior.id as string;
+  if (!c.active || c.version !== p.cart_version) throw Error("CART_CHANGED");
+  const q = await quote(db, owner, p.cart_id);
+  if (q.total !== p.total_paise || !isDeepStrictEqual(q.snapshot, p.snapshot))
+    throw Error("NEW_PREVIEW_REQUIRED");
+  const result = await db.query(
+    `insert into orders(preview_id,cart_id,owner_id,total_paise,snapshot)
  select id,cart_id,owner_id,total_paise,snapshot from previews
  where id=$1 and expires_at>clock_timestamp() and
  (select count(*) from approvals where preview_id=$1)>=case when total_paise>200000 then 2 else 1 end returning id`,
-      [id],
-    );
-    if (!result.rowCount) throw Error("EXPIRED_OR_APPROVAL_REQUIRED");
-    const orderId = result.rows[0].id as string;
-    await db.query(
-      "insert into order_events(order_id,sequence,status) values($1,1,'PLACED')",
-      [orderId],
-    );
-    await db.query("update carts set active=false where id=$1", [p.cart_id]);
-    return orderId;
-  });
+    [id],
+  );
+  if (!result.rowCount) throw Error("EXPIRED_OR_APPROVAL_REQUIRED");
+  const orderId = result.rows[0].id as string;
+  await db.query(
+    "insert into order_events(order_id,sequence,status) values($1,1,'PLACED')",
+    [orderId],
+  );
+  await db.query("update carts set active=false where id=$1", [p.cart_id]);
+  return orderId;
 }
