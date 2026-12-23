@@ -38,7 +38,7 @@ export function createChatModel() {
     maxRetries: 0,
     timeout: 25000,
     ...(model === "gpt-6.1-terra"
-      ? { useResponsesApi: true, store: false }
+      ? { useResponsesApi: true, modelKwargs: { store: false } }
       : {}),
     ...(model.startsWith("gpt-6-luna")
       ? { useResponsesApi: false, reasoning: { effort: "none" as const } }
