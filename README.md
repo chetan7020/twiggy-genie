@@ -6,6 +6,18 @@ Remote MCP endpoint is `https://twiggy-genie-6428.onrender.com/mcp`. For hosted 
 
 India AI Open food ordering project. Create an account, save delivery and food preferences, and search the official catalogue. The same search runs through eight authenticated MCP tools covering discovery and ordering.
 
+## Live demo logins
+
+Open [Twiggy Genie](https://twiggy-genie-6428.onrender.com), choose **Already registered? Sign in** and use a demo account.
+
+| Diet | Email | Password | City | Allergen | Budget |
+| --- | --- | --- | --- | --- | ---: |
+| Vegetarian | `twiggy.veg@example.org` | `TwiggyVeg!26` | Pune | Peanut | ₹500 |
+| Non-vegetarian | `twiggy.nonveg@example.org` | `TwiggyMeal!26` | Bengaluru | Shellfish | ₹700 |
+| Jain | `twiggy.jain@example.org` | `TwiggyJain!26` | Hyderabad | Gluten | ₹600 |
+
+These public accounts share preferences, carts and simulated order history with anyone using the same login. Use synthetic details only. For an isolated web session, create a fresh account. For MCP testing, use `POST /api/eval/token` to get a separate bearer token.
+
 ## Run locally on Windows
 
 Use a current Node.js 24 release, npm and PostgreSQL. Run commands at the repository root. The dataset script downloads the [official ZIP](https://d2ufls9ug2ki79.cloudfront.net/uploaded/1797832421911-twiggy_genie_v1.zip), verifies its SHA-256 digest and extracts the three required JSON files. For an existing archive use `npm run dataset -- path/to/archive.zip`.
