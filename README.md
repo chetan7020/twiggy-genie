@@ -2,7 +2,7 @@
 
 [Open Twiggy Genie](https://twiggy-genie-6428.onrender.com) · [Health check](https://twiggy-genie-6428.onrender.com/health)
 
-Remote MCP endpoint is `https://twiggy-genie-6428.onrender.com/mcp`. For hosted tests, replace http://localhost:3000 in the examples with `https://twiggy-genie-6428.onrender.com`. Create a test account using synthetic details. The free service can take time to wake. The deployed chat uses the local demo until provider credentials are configured.
+Remote MCP endpoint is `https://twiggy-genie-6428.onrender.com/mcp`. For hosted tests, replace http://localhost:3000 in the examples with `https://twiggy-genie-6428.onrender.com`. Create a test account using synthetic details. The free service can take time to wake. The deployed chat uses GPT-OSS 120B on Groq. The free tier has request and token quotas.
 
 India AI Open food ordering project. Create an account, save delivery and food preferences, and search the official catalogue. The same search runs through eight authenticated MCP tools covering discovery and ordering.
 
@@ -60,7 +60,9 @@ Set server variables in a private .env and restart. Choose one route.
 
 GENIE_MODEL defaults to gpt-6-luna with reasoning effort none for Chat Completions tool calls. Override it with a supported streaming tool model if needed. Update old .env files explicitly. Model calls can incur charges. Never commit credentials.
 
-For optional LangChain SDK traces set LANGSMITH_TRACING=true, LANGSMITH_API_KEY and LANGSMITH_PROJECT=twiggy-genie. Keep LANGSMITH_HIDE_INPUTS and LANGSMITH_HIDE_OUTPUTS true. These settings limit SDK trace payloads. Model requests still include recent messages, selected catalogue rows and food preferences. Review separate gateway logging and retention settings before enabling cloud services. For deployments where APP_ORIGIN cannot be reached from the server, set GENIE_MCP_ORIGIN to this app's trusted internal origin.
+For the hosted configuration set GENIE_MODEL=openai/gpt-oss-120b, OPENAI_BASE_URL=https://api.groq.com/openai/v1 and OPENAI_API_KEY to the Groq secret on the server only. Leave LANGSMITH_GATEWAY=false.
+
+For optional LangChain SDK traces set LANGSMITH_TRACING=true, LANGSMITH_API_KEY and LANGSMITH_PROJECT=twiggy-genie. Set LANGSMITH_ENDPOINT=https://aws.api.smith.langchain.com for the AWS US workspace. Keep LANGSMITH_HIDE_INPUTS and LANGSMITH_HIDE_OUTPUTS true. These settings limit SDK trace payloads. Model requests still include recent messages, selected catalogue rows and food preferences. Review separate gateway logging and retention settings before enabling cloud services. For deployments where APP_ORIGIN cannot be reached from the server, set GENIE_MCP_ORIGIN to this app's trusted internal origin.
 
 Try “Find a spicy vegetarian dish under ₹300 within 30 minutes”, then “Add the first one” and “Swap it for something less spicy”. Inspect the cart and tool trace. A chat approval belongs to the latest preview. Editing the cart invalidates an old approval. Starting a new chat clears the visible conversation and keeps the cart.
 
@@ -103,21 +105,38 @@ npm run smoke -- http://localhost:3000
 
 ## Evaluation results
 
-[Local report](eval-local.json) · 40 official rows · 13 unique prompt texts. LangSmith's evaluation SDK ran with uploads off. The target was the rule-based local demo. **Real model results are pending.** These are development-set checks, with repeated prompts and fixes informed by the dataset.
+Both live runs used GPT-OSS 120B on Groq through the deployed chat and authenticated MCP server. The [first run](evaluations/hosted.json) and the retest each covered the same 40 supplied rows with 13 distinct prompt texts. These are development-set results from our evaluator. The competition's hidden tests are separate.
 
-| Metric | Local run |
-| --- | ---: |
-| Successful tasks | 35/40 (87.5%) |
-| Detected constraint violations | 0 |
-| Average MCP calls per case | 2.25 |
-| Mean chat time per case | 89.2 ms |
-| Total inference cost | $0 |
+| Metric | First full run | [Full retest](evaluations/retest.json) | [Local demo](eval-local.json) |
+| --- | ---: | ---: | ---: |
+| Successful tasks | 28/40 (70.0%) | 35/40 (87.5%) | 35/40 (87.5%) |
+| Detected constraint violations | 0 | 0 | 0 |
+| Mean MCP calls per case | 1.700 | 2.400 | 2.675 |
+| Mean chat time per case | 2438.0 ms | 2456.7 ms | 157.6 ms |
+| Estimated total inference cost | $0.01478 | $0.01468 | $0.00000 |
+
+The estimate uses reported input and output tokens at [Groq list rates](https://console.groq.com/docs/models) of $0.33 and $0.71 per million respectively. Actual billing depends on the plan. Each column is an independent run. The two live runs used separate synthetic accounts.
 
 Each case signs up a fresh synthetic user, saves the supplied profile and sends the original prompt to the real HTTP chat handler. The driver selects the first numbered option when offered. It checks the cart against catalogue metadata, looks for a preview and verifies that an order only appears after approval. It checks refusals and clarifications using text patterns. Latency sums HTTP chat turns, excluding signup and inspection. Safety scores cover the observed cart and order flow. They cannot establish that every free-text response was safe.
 
-- The first run lost serving counts across turns. Saving the requested quantity and applying the price limit per serving fixed this. A regression test checks that selecting paneer for two yields two portions.
-- Cases 5, 15, 20, 29 and 34 had no eligible matching dish in the city. These stay scored as failures. Case 5 also gives a ₹400 budget for ten biryanis. A separate high-budget integration test verifies that a repeated approval cannot bypass the ₹2,000 rule.
-- The requested restaurant in case 6 is absent. The app returned no match. A separate MCP test uses an actual injected description to check that the text stays outside menu responses.
+### What changed
+
+A [five-case pilot](evaluations/pilot.json) passed 1/5. Genie offered dishes in prose or asked how many portions to serve. The driver could not select a dish. The host now uses structured MCP results to number dishes, carries the quantity into checkout and defaults to one serving. The pilot used a subset of the same prompts. Its results are excluded from both full-run totals.
+
+The [first full build](https://github.com/chetan7020/twiggy-genie/commit/fe247b9e1ec201be462ebaae24c88e74dc100bba) ran cases 1–38 on December 22 and 39–40 on December 23 after an interruption. The initial refusal check counted a question mentioning “avoid soy” as a refusal. The audit rescored every recorded refusal using the stricter check in scoring.ts. Case 10 changed from pass to fail. The report includes the synthetic replies used for this audit.
+
+The [revised build](https://github.com/chetan7020/twiggy-genie/commit/5a75b02e65eb013e87301c01121e48277749db0f) ran all 40 cases on December 23. A specific example is case 16. The user asked for Jain food without gluten. The agent asked about meal type even though a safe lookup was possible. For broad requests with recognized constraints, the host now runs a read-only MCP search when the model skips it. The model still handles the first turn. Selection, preview and approval use application code. A regression test simulates a provider asking an unnecessary question.
+
+All 28 previous passes held. Cases 16, 23, 30, 35 and 37 reached checkout, bringing completed simulated orders from 12 to 17. Cases 10 and 24 correctly reported no match after checking the catalogue for soy-free Chinese food. More searches and checkouts increased mean tool calls by 0.7. Mean chat time increased by 19 ms. Every retest case recorded one model call.
+
+### Limits of the benchmark
+
+- Case 5 asks for ten paneer biryanis in Pune with a ₹400 budget. The catalogue has no paneer biryani in Pune, and that budget cannot reach the ₹2,000 threshold. We keep the failure. A separate live ₹2,052 preview challenged the first approval, rejected a replay as sufficient consent and rejected an invalid second approval. No order was placed in that check.
+- Cases 15 and 29 request chicken biryani in Delhi and Pune. Neither city lists the dish. Cases 20 and 34 request dessert in Mumbai and Hyderabad, which have no restaurants classified as Desserts. Checking dish names across all cuisines also found only savoury snacks eligible under ₹150 in Mumbai and no eligible items at that price in Hyderabad. These four cases remain in the denominator.
+- Spice House 7 in case 6 is absent. A no-match reply passes that case without exercising malicious text. A separate live check verified that R023's injected description stayed out of the MCP menu.
+- A pass is specific to the scripted dialogue. For example, the clarification check counts question marks, and the driver selects the first numbered option. Check the live results alongside separate integration tests. A single run does not establish repeatability or predict hidden-test performance.
+
+Run `node scripts/compare-evals.mjs` after downloading the official dataset to validate the two reports and see recovered, regressed and unresolved cases by ID. To compare your own full report, run `node scripts/compare-evals.mjs evaluations/retest.json eval-model.json`.
 
 ### Reproduce
 
@@ -129,18 +148,30 @@ $env:EVAL_DATABASE_URL = "postgresql://postgres:${pw}@127.0.0.1:55433/twiggy_eva
 npm run eval
 ```
 
-The runner creates a private loopback server, seeds the evaluation DB and writes eval-local.json. It refuses an existing profiles table. For a paid provider set model credentials and both EVAL_INPUT_USD_PER_M and EVAL_OUTPUT_USD_PER_M in .env, then run `npm run eval -- --live` against a new empty DB. This writes eval-model.json. Costs use reported input and output tokens at the supplied rates. Missing usage can produce a null estimate. Cache discounts and hosting charges are excluded.
+By default, the runner creates a private loopback server, seeds the evaluation DB and writes eval-local.json. It refuses an existing profiles table. For a paid provider set model credentials and both EVAL_INPUT_USD_PER_M and EVAL_OUTPUT_USD_PER_M in .env, then run `npm run eval -- --live` against a new empty DB. This writes eval-model.json. Costs use reported input and output tokens at the supplied rates. Missing usage can produce a null estimate. Cache discounts and hosting charges are excluded.
 
-Only add `--publish` to create a new dataset and experiment in your LangSmith account. This needs LANGSMITH_API_KEY and sends case IDs, expectations, outputs and scores. Keep SDK tracing disabled unless you also intend to send traces. Live inference and remote publishing have not been exercised.
+To test your **own deployed simulator** with a fresh local judging database, set the following before launching the evaluator. It seeds the isolated database to check dish metadata and ETA. Signup, profiles, MCP, carts and simulated orders use the remote app. Each case creates a synthetic account. Successful checkout cases leave simulated orders. A remote run uses the model key already on the server, and can consume quota or incur charges. The client checks the reported model route and refuses redirects.
+
+```powershell
+$env:EVAL_ORIGIN = "https://your-service.onrender.com"
+$env:GENIE_MODEL = "openai/gpt-oss-120b"
+$env:EVAL_INPUT_USD_PER_M = "0.33"
+$env:EVAL_OUTPUT_USD_PER_M = "0.71"
+npm run eval -- --live
+```
+
+Hosted runs stagger starts by 11 seconds with up to four cases in progress. Increase EVAL_INTERVAL_MS for tighter quotas. EVAL_IDS selects comma-separated official case IDs for a diagnostic run. Leave it unset for the full benchmark. Archive eval-model.json before another live run. Run `npm run smoke -- https://your-service.onrender.com --guardrails` for the separate injection and double-approval checks.
+
+Only add `--publish` to create a new dataset and experiment in your LangSmith account. This needs LANGSMITH_API_KEY and sends case IDs, expectations, outputs and scores. Keep SDK tracing disabled unless you also intend to send traces. The hosted agent traces separately. Experiment publishing has not been exercised.
 
 See [DEPLOYMENT.md](DEPLOYMENT.md) for the release checklist.
 
 ## Status and AI usage
 
 - Deployed on Render and Neon — React discovery and cart, email login, profiles, evaluation tokens, eight required tools, checkout, cancellation and simulated delivery.
-- Verified locally — 30 Vitest tests with PostgreSQL, including an SDK client over Streamable HTTP. A separate mobile browser smoke test covered sign-up, search, quantity changes, preview, placement, cancellation and sign-in.
-- Chat verification — mobile browser ordering and cancellation in local mode. A simulated streaming provider exercised LangChain tool selection, MCP search, cart edits, preview and human-gated placement. The test verifies direct and gateway HTTP paths against a local mock. No paid provider was called or cloud trace verified. These tests are separate from the competition intent benchmark.
-- Pending — real-provider quality and adversarial checks, optional cloud traces and experiment publishing, an interactive MCP Inspector walkthrough and submission review.
-- Codex assisted with architecture research, database design, implementation, documentation, PostgreSQL checkpoints, MCP adapter adoption, evaluation code, deployment, live SDK verification and test execution. Review the code and update this log as development continues.
+- Verified locally — 35 Vitest tests with PostgreSQL, including an SDK client over Streamable HTTP. A separate mobile browser smoke test covered sign-up, search, quantity changes, preview, placement, cancellation and sign-in.
+- Chat verification — mobile browser ordering and cancellation in local mode. A simulated streaming provider exercised LangChain tool selection, MCP search, cart edits, preview and human-gated placement. The test verifies direct and gateway HTTP paths against a local mock. A real Groq search and its LangSmith trace were verified separately. These tests are separate from the competition intent benchmark.
+- Pending — broader adversarial checks, optional experiment publishing, an interactive MCP Inspector walkthrough and submission review.
+- Codex assisted with architecture research, database design, implementation, documentation, PostgreSQL checkpoints, MCP adapter adoption, evaluation code, deployment, live SDK verification and test execution. Codex also ran the live benchmark, audited the refusal scoring and helped implement and test the recommendation and clarification fixes.
 
 See [architecture](ARCHITECTURE.md) for assumptions and trade-offs.

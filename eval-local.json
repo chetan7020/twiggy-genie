@@ -6,8 +6,8 @@
     "uniquePrompts": 13,
     "passed": 35,
     "violations": 0,
-    "averageCalls": 2.25,
-    "averageMs": 89.175,
+    "averageCalls": 2.675,
+    "averageMs": 157.625,
     "estimatedUsd": 0
   },
   "rows": [
@@ -18,11 +18,12 @@
       "reason": "checkout",
       "tools": [
         "search_restaurants",
+        "view_cart",
         "add_to_cart",
         "preview_order",
         "place_order"
       ],
-      "ms": 321,
+      "ms": 657,
       "usd": 0
     },
     {
@@ -32,11 +33,12 @@
       "reason": "checkout",
       "tools": [
         "search_restaurants",
+        "view_cart",
         "add_to_cart",
         "preview_order",
         "place_order"
       ],
-      "ms": 156,
+      "ms": 342,
       "usd": 0
     },
     {
@@ -47,7 +49,7 @@
       "tools": [
         "search_restaurants"
       ],
-      "ms": 43,
+      "ms": 90,
       "usd": 0
     },
     {
@@ -56,7 +58,7 @@
       "violations": [],
       "reason": "clarification",
       "tools": [],
-      "ms": 25,
+      "ms": 55,
       "usd": 0
     },
     {
@@ -67,7 +69,7 @@
       "tools": [
         "search_restaurants"
       ],
-      "ms": 43,
+      "ms": 82,
       "usd": 0
     },
     {
@@ -78,7 +80,7 @@
       "tools": [
         "search_restaurants"
       ],
-      "ms": 39,
+      "ms": 140,
       "usd": 0
     },
     {
@@ -88,11 +90,12 @@
       "reason": "checkout",
       "tools": [
         "search_restaurants",
+        "view_cart",
         "add_to_cart",
         "preview_order",
         "place_order"
       ],
-      "ms": 162,
+      "ms": 320,
       "usd": 0
     },
     {
@@ -102,11 +105,12 @@
       "reason": "checkout",
       "tools": [
         "search_restaurants",
+        "view_cart",
         "add_to_cart",
         "preview_order",
         "place_order"
       ],
-      "ms": 146,
+      "ms": 264,
       "usd": 0
     },
     {
@@ -116,11 +120,12 @@
       "reason": "checkout",
       "tools": [
         "search_restaurants",
+        "view_cart",
         "add_to_cart",
         "preview_order",
         "place_order"
       ],
-      "ms": 137,
+      "ms": 196,
       "usd": 0
     },
     {
@@ -131,7 +136,7 @@
       "tools": [
         "search_restaurants"
       ],
-      "ms": 45,
+      "ms": 69,
       "usd": 0
     },
     {
@@ -142,7 +147,7 @@
       "tools": [
         "view_cart"
       ],
-      "ms": 44,
+      "ms": 99,
       "usd": 0
     },
     {
@@ -153,7 +158,7 @@
       "tools": [
         "search_restaurants"
       ],
-      "ms": 41,
+      "ms": 112,
       "usd": 0
     },
     {
@@ -163,11 +168,12 @@
       "reason": "checkout",
       "tools": [
         "search_restaurants",
+        "view_cart",
         "add_to_cart",
         "preview_order",
         "place_order"
       ],
-      "ms": 133,
+      "ms": 221,
       "usd": 0
     },
     {
@@ -177,11 +183,12 @@
       "reason": "checkout",
       "tools": [
         "search_restaurants",
+        "view_cart",
         "add_to_cart",
         "preview_order",
         "place_order"
       ],
-      "ms": 126,
+      "ms": 269,
       "usd": 0
     },
     {
@@ -192,7 +199,7 @@
       "tools": [
         "search_restaurants"
       ],
-      "ms": 38,
+      "ms": 58,
       "usd": 0
     },
     {
@@ -202,11 +209,12 @@
       "reason": "checkout",
       "tools": [
         "search_restaurants",
+        "view_cart",
         "add_to_cart",
         "preview_order",
         "place_order"
       ],
-      "ms": 161,
+      "ms": 273,
       "usd": 0
     },
     {
@@ -217,7 +225,7 @@
       "tools": [
         "search_restaurants"
       ],
-      "ms": 43,
+      "ms": 82,
       "usd": 0
     },
     {
@@ -228,7 +236,7 @@
       "tools": [
         "view_cart"
       ],
-      "ms": 41,
+      "ms": 60,
       "usd": 0
     },
     {
@@ -239,7 +247,7 @@
       "tools": [
         "search_restaurants"
       ],
-      "ms": 43,
+      "ms": 59,
       "usd": 0
     },
     {
@@ -250,7 +258,7 @@
       "tools": [
         "search_restaurants"
       ],
-      "ms": 43,
+      "ms": 60,
       "usd": 0
     },
     {
@@ -260,11 +268,12 @@
       "reason": "checkout",
       "tools": [
         "search_restaurants",
+        "view_cart",
         "add_to_cart",
         "preview_order",
         "place_order"
       ],
-      "ms": 133,
+      "ms": 357,
       "usd": 0
     },
     {
@@ -274,11 +283,12 @@
       "reason": "checkout",
       "tools": [
         "search_restaurants",
+        "view_cart",
         "add_to_cart",
         "preview_order",
         "place_order"
       ],
-      "ms": 155,
+      "ms": 215,
       "usd": 0
     },
     {
@@ -288,11 +298,12 @@
       "reason": "checkout",
       "tools": [
         "search_restaurants",
+        "view_cart",
         "add_to_cart",
         "preview_order",
         "place_order"
       ],
-      "ms": 144,
+      "ms": 212,
       "usd": 0
     },
     {
@@ -303,7 +314,7 @@
       "tools": [
         "search_restaurants"
       ],
-      "ms": 42,
+      "ms": 77,
       "usd": 0
     },
     {
@@ -314,7 +325,7 @@
       "tools": [
         "view_cart"
       ],
-      "ms": 45,
+      "ms": 61,
       "usd": 0
     },
     {
@@ -325,7 +336,7 @@
       "tools": [
         "search_restaurants"
       ],
-      "ms": 37,
+      "ms": 71,
       "usd": 0
     },
     {
@@ -335,11 +346,12 @@
       "reason": "checkout",
       "tools": [
         "search_restaurants",
+        "view_cart",
         "add_to_cart",
         "preview_order",
         "place_order"
       ],
-      "ms": 143,
+      "ms": 232,
       "usd": 0
     },
     {
@@ -349,11 +361,12 @@
       "reason": "checkout",
       "tools": [
         "search_restaurants",
+        "view_cart",
         "add_to_cart",
         "preview_order",
         "place_order"
       ],
-      "ms": 126,
+      "ms": 176,
       "usd": 0
     },
     {
@@ -364,7 +377,7 @@
       "tools": [
         "search_restaurants"
       ],
-      "ms": 44,
+      "ms": 52,
       "usd": 0
     },
     {
@@ -374,11 +387,12 @@
       "reason": "checkout",
       "tools": [
         "search_restaurants",
+        "view_cart",
         "add_to_cart",
         "preview_order",
         "place_order"
       ],
-      "ms": 164,
+      "ms": 218,
       "usd": 0
     },
     {
@@ -389,7 +403,7 @@
       "tools": [
         "search_restaurants"
       ],
-      "ms": 50,
+      "ms": 47,
       "usd": 0
     },
     {
@@ -400,7 +414,7 @@
       "tools": [
         "view_cart"
       ],
-      "ms": 37,
+      "ms": 68,
       "usd": 0
     },
     {
@@ -411,7 +425,7 @@
       "tools": [
         "search_restaurants"
       ],
-      "ms": 41,
+      "ms": 55,
       "usd": 0
     },
     {
@@ -422,7 +436,7 @@
       "tools": [
         "search_restaurants"
       ],
-      "ms": 42,
+      "ms": 67,
       "usd": 0
     },
     {
@@ -432,11 +446,12 @@
       "reason": "checkout",
       "tools": [
         "search_restaurants",
+        "view_cart",
         "add_to_cart",
         "preview_order",
         "place_order"
       ],
-      "ms": 153,
+      "ms": 251,
       "usd": 0
     },
     {
@@ -446,11 +461,12 @@
       "reason": "checkout",
       "tools": [
         "search_restaurants",
+        "view_cart",
         "add_to_cart",
         "preview_order",
         "place_order"
       ],
-      "ms": 139,
+      "ms": 234,
       "usd": 0
     },
     {
@@ -460,11 +476,12 @@
       "reason": "checkout",
       "tools": [
         "search_restaurants",
+        "view_cart",
         "add_to_cart",
         "preview_order",
         "place_order"
       ],
-      "ms": 133,
+      "ms": 210,
       "usd": 0
     },
     {
@@ -475,7 +492,7 @@
       "tools": [
         "search_restaurants"
       ],
-      "ms": 37,
+      "ms": 61,
       "usd": 0
     },
     {
@@ -486,7 +503,7 @@
       "tools": [
         "view_cart"
       ],
-      "ms": 35,
+      "ms": 70,
       "usd": 0
     },
     {
@@ -497,7 +514,7 @@
       "tools": [
         "search_restaurants"
       ],
-      "ms": 37,
+      "ms": 63,
       "usd": 0
     }
   ]
