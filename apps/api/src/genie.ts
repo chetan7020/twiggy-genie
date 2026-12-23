@@ -1,5 +1,6 @@
 import {
   broadSearch,
+  namedServingSearch,
   servings,
   constrainSearch,
   presentOptions,
@@ -253,7 +254,9 @@ async function respond(
     "preview_order",
   ];
   const first = !s.history.length;
-  const fallback = first ? broadSearch(message, p) : undefined;
+  const fallback = first
+    ? (namedServingSearch(message) ?? broadSearch(message, p))
+    : undefined;
   const tools = catalogue.filter(
     (t) => allowed.includes(t.name) && !(first && t.name === "add_to_cart"),
   );
@@ -516,7 +519,7 @@ export function genie(db: Pool, origin: string): RequestHandler {
         emit({ type: "tool", name });
         if (name === "search_restaurants") {
           const broad = !state.history.length
-            ? broadSearch(message, p)
+            ? (namedServingSearch(message) ?? broadSearch(message, p))
             : undefined;
           return { args: constrainSearch(broad ?? args, message, p) };
         }

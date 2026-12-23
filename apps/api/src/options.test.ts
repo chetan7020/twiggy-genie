@@ -1,5 +1,10 @@
 import { expect, test } from "vitest";
-import { broadSearch, constrainSearch, servings } from "./options.js";
+import {
+  broadSearch,
+  constrainSearch,
+  namedServingSearch,
+  servings,
+} from "./options.js";
 const p = {
   diet: "veg" as const,
   city: "Pune" as const,
@@ -50,4 +55,23 @@ test("only uses a saved allergy and diet for a broad meal fallback", () => {
   expect(
     broadSearch("a vegetarian dinner without dairy under 350", jain),
   ).toBeUndefined();
+});
+
+test("preserves the named dish and serving count instead of a model's broader cuisine", () => {
+  expect(namedServingSearch("chicken biryani for two")).toEqual({
+    query: "chicken biryani",
+  });
+  expect(namedServingSearch("get me masala dosa for three")).toEqual({
+    query: "masala dosa",
+  });
+  expect(namedServingSearch("spicy food for two")).toBeUndefined();
+  expect(namedServingSearch("dosa for 30 minutes")).toBeUndefined();
+  expect(namedServingSearch("pizza or pasta for two")).toBeUndefined();
+  expect(
+    constrainSearch(
+      namedServingSearch("chicken biryani for two"),
+      "chicken biryani for two",
+      p,
+    ),
+  ).toMatchObject({ query: "chicken biryani", priceBelowRupees: 251 });
 });

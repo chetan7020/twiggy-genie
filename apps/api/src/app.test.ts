@@ -553,6 +553,33 @@ test("LangChain consumes streamed provider tool calls and hides privileged actio
     expect(exposed).not.toContain("add_to_cart");
     expect(exposed).not.toContain("place_order");
     expect(exposed).not.toContain("cancel_order");
+    // The mock returns a wrong search query ("paneer"). The host must preserve
+    // a clear named dish and serving count rather than suggest unrelated food.
+    const namedUser = await webUser();
+    expect(
+      (
+        await post(
+          "/api/profile",
+          {
+            ...profile,
+            city: "Hyderabad",
+            diet: "nonveg",
+            allergens: [],
+            address: "Main Road",
+            lat: null,
+            lng: null,
+            budget: 500,
+          },
+          namedUser,
+          "PUT",
+        )
+      ).status,
+    ).toBe(200);
+    const named = await chat(namedUser, "chicken biryani for two");
+    expect(named.text).toMatch(/1\. 2 × Hyderabadi Chicken Biryani/i);
+    const namedPreview = await chat(namedUser, "add 1", named.turn);
+    expect(namedPreview.text).toMatch(/2 × Hyderabadi Chicken Biryani/i);
+    expect(namedPreview.text).toContain("Reply yes");
     addId = (
       await db.query(
         "select d.id from dishes d join restaurants r on r.id=d.restaurant_id where r.city='Pune' and r.is_open and d.name ilike '%paneer%' and d.veg_type='veg' and not ('peanut'=any(d.allergens)) limit 1",

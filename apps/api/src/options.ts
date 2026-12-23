@@ -119,3 +119,29 @@ export function broadSearch(message: string, profile: Profile) {
   const veg = ["veg", "vegetarian", "jain"].includes(kind);
   return { cuisine: veg ? "" : kind === "dessert" ? "desserts" : kind, veg };
 }
+
+// For clear dish + serving requests, preserve the named food, not the
+// model's broader cuisine or a guessed alternative. Unclear phrases stay
+// with the model. This is a search only; checkout still requires consent.
+export function namedServingSearch(message: string) {
+  const match = message
+    .trim()
+    .match(
+      /^(?:(?:please |i want |order |get me |find |show me )?)([a-z][a-z ]+?) for (?:two|three|four|\d+)[.!?]?$/i,
+    );
+  if (!match) return;
+  const query = match[1].trim().toLowerCase();
+  if (
+    /\b(?:spicy|mild|healthy|light|vegetarian|vegan|jain|without|no|or|and|something|anything)\b/.test(
+      query,
+    )
+  )
+    return;
+  if (
+    !/\b(?:biryani|pulao|dosa|idli|fried rice|noodles|tikka|sandwich|burger|pizza|pasta|curry|kebab|roll|thali|paratha|uttapam)\b$/.test(
+      query,
+    )
+  )
+    return;
+  return { query };
+}
