@@ -215,6 +215,15 @@ async function respond(
   const count = servings(message);
   if (count < 1 || count > 99)
     return "How many servings would you like, from 1 to 99?";
+  // A plain dish lookup needs no model inference or extra preference question.
+  const lookup = message.match(
+    /^(?:find )?(?:under ₹?(\d+) )?(spicy )?(paneer|biryani|dosa|pizza|idli|thali|burger|pasta|dal|noodles|sandwich)(?: under ₹?\d+)?[.!?]?$/i,
+  );
+  if (lookup) {
+    const args = constrainSearch({ query: lookup[3] }, message, p);
+    const matches = results.parse(await call("search_restaurants", args));
+    return presentOptions(s, matches, message, 1);
+  }
   if (modelSettings().route === "Local demo")
     return local(s, message, call, review, p);
 
