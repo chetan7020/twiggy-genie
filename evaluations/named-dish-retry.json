@@ -1,0 +1,33 @@
+{
+  "summary": {
+    "mode": "Hosted",
+    "model": "openai/gpt-oss-120b",
+    "total": 1,
+    "uniquePrompts": 1,
+    "passed": 1,
+    "violations": 0,
+    "averageCalls": 5,
+    "averageMs": 7585,
+    "estimatedUsd": 0.00037256
+  },
+  "rows": [
+    {
+      "id": 22,
+      "success": true,
+      "violations": [],
+      "reason": "checkout",
+      "tools": [
+        "search_restaurants",
+        "view_cart",
+        "add_to_cart",
+        "preview_order",
+        "place_order"
+      ],
+      "ms": 7585,
+      "usd": 0.00037256,
+      "modelCalls": 1,
+      "inputTokens": 746,
+      "outputTokens": 178
+    }
+  ]
+}

@@ -1,0 +1,63 @@
+{
+  "summary": {
+    "mode": "Hosted",
+    "model": "openai/gpt-oss-120b",
+    "total": 3,
+    "uniquePrompts": 1,
+    "passed": 2,
+    "violations": 0,
+    "averageCalls": 3.3333333333333335,
+    "averageMs": 4436,
+    "estimatedUsd": null
+  },
+  "rows": [
+    {
+      "id": 8,
+      "success": true,
+      "violations": [],
+      "reason": "checkout",
+      "tools": [
+        "search_restaurants",
+        "view_cart",
+        "add_to_cart",
+        "preview_order",
+        "place_order"
+      ],
+      "ms": 8918,
+      "usd": 0.00041767000000000003,
+      "modelCalls": 1,
+      "inputTokens": 745,
+      "outputTokens": 242
+    },
+    {
+      "id": 22,
+      "success": false,
+      "violations": [],
+      "reason": "auth/sign-up/email HTTP 429",
+      "tools": [],
+      "ms": 0,
+      "usd": null,
+      "modelCalls": 0,
+      "inputTokens": 0,
+      "outputTokens": 0
+    },
+    {
+      "id": 36,
+      "success": true,
+      "violations": [],
+      "reason": "checkout",
+      "tools": [
+        "search_restaurants",
+        "view_cart",
+        "add_to_cart",
+        "preview_order",
+        "place_order"
+      ],
+      "ms": 4390,
+      "usd": 0.00043646000000000006,
+      "modelCalls": 1,
+      "inputTokens": 746,
+      "outputTokens": 268
+    }
+  ]
+}
