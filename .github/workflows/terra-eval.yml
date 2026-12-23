@@ -1,0 +1,71 @@
+name: GPT-6.1 Terra evaluation
+
+on: workflow_dispatch
+
+permissions:
+  contents: read
+
+jobs:
+  evaluate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: twiggy
+          POSTGRES_PASSWORD: disposable-eval-db
+          POSTGRES_DB: twiggy_eval
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U twiggy -d twiggy_eval"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm ci
+      - run: npm run dataset
+      - name: Evaluate Terra on the official dataset
+        env:
+          OPENAI_API_KEY: ${{ secrets.TWIGGY_OPENAI_EVAL_KEY }}
+          GENIE_MODEL: gpt-6.1-terra
+          EVAL_DATABASE_URL: postgresql://twiggy:disposable-eval-db@127.0.0.1:5432/twiggy_eval
+          EVAL_INPUT_USD_PER_M: '1'
+          EVAL_OUTPUT_USD_PER_M: '5'
+        run: |
+          if [ -z "$OPENAI_API_KEY" ]; then
+            echo "::error::Add TWIGGY_OPENAI_EVAL_KEY in the repository's Actions secrets."
+            exit 1
+          fi
+          npm run eval -- --live
+      - name: Upload evaluation report
+        uses: actions/upload-artifact@v4
+        with:
+          name: terra-eval
+          path: eval-model.json
+          if-no-files-found: error
+      - name: Compare with the Groq baseline
+        run: |
+          node scripts/compare-evals.mjs evaluations/retest.json eval-model.json
+          node --input-type=module <<'JS' >> "$GITHUB_STEP_SUMMARY"
+          import { readFileSync } from "node:fs";
+          const groq = JSON.parse(readFileSync("evaluations/retest.json", "utf8"));
+          const terra = JSON.parse(readFileSync("eval-model.json", "utf8"));
+          const missingUsage = terra.rows.filter((row) => !row.modelCalls || row.usd == null);
+          if (missingUsage.length) {
+            console.log("Terra did not report complete usage for cases " + missingUsage.map((row) => row.id).join(", ") + ".");
+            process.exitCode = 1;
+          }
+          console.log("| Metric | GPT-OSS 120B on Render | GPT-6.1 Terra on the runner |");
+          console.log("| --- | ---: | ---: |");
+          console.log(`| Passed | ${groq.summary.passed}/40 | ${terra.summary.passed}/40 |`);
+          console.log(`| Detected violations | ${groq.summary.violations} | ${terra.summary.violations} |`);
+          console.log(`| Mean chat latency | ${groq.summary.averageMs.toFixed(0)} ms | ${terra.summary.averageMs.toFixed(0)} ms |`);
+          console.log(`| Estimated inference cost | $${groq.summary.estimatedUsd.toFixed(5)} | ${terra.summary.estimatedUsd == null ? "Unavailable" : "$" + terra.summary.estimatedUsd.toFixed(5)} |`);
+          console.log("\nLatency includes the differences between the two execution environments.");
+          JS
