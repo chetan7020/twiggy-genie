@@ -346,3 +346,19 @@ article button {
   background: #2c3027;
   padding: 4px 10px;
 }
+.orderPulse {
+  color: var(--mint);
+  margin: 14px 0;
+  font-size: 14px;
+}
+.voice {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+  align-items: center;
+  margin-top: 8px;
+}
+.voice .link {
+  font-size: 14px;
+  padding: 4px 0;
+}

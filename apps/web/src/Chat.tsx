@@ -2,8 +2,35 @@ import { useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 
 type Exchange = { message: string; reply: string; tools: string[] };
-export function Chat() {
+import type { Order } from "@twiggy/shared";
+import { Voice } from "./Voice.js";
+
+export function Chat({ order }: { order?: Order }) {
   const cache = useQueryClient();
+  const id = order?.orderId;
+  const activeOrder =
+    !!order && !["CANCELLED", "DELIVERED"].includes(order.status);
+  const [offline, setOffline] = useState(false);
+  useEffect(() => {
+    setOffline(false);
+    if (!id || !activeOrder) return;
+    const feed = new EventSource("/api/orders/" + id + "/events");
+    feed.onmessage = (event) => {
+      const update: Order = JSON.parse(event.data);
+      if (update.orderId !== id) return;
+      setOffline(false);
+      cache.setQueryData<Order[]>(["orders"], (rows) =>
+        rows?.map((row) => (row.orderId === id ? update : row)),
+      );
+      if (
+        !update.canCancel &&
+        ["DELIVERED", "CANCELLED"].includes(update.status)
+      )
+        feed.close();
+    };
+    feed.onerror = () => setOffline(true);
+    return () => feed.close();
+  }, [cache, id, activeOrder]);
   const [messages, set] = useState<Exchange[]>([]);
   const [mode, label] = useState("");
   const [turn, next] = useState<string>();
@@ -142,12 +169,21 @@ export function Chat() {
           </button>
         )}
       </div>
+      {order && (
+        <div role="status" className="orderPulse">
+          #{order.orderId.slice(0, 8)} · ₹{order.total} ·{" "}
+          {order.status.replaceAll("_", " ")}{" "}
+          {offline && activeOrder && " · Reconnecting…"}
+        </div>
+      )}
       {!messages.length ? (
         <div className="prompts">
           {[
             "Find paneer",
             "Spicy under ₹300 in 30 minutes",
             "Show my cart",
+            "My usual",
+            "₹300 se kam teekha paneer dikhao",
           ].map((q) => (
             <button key={q} onClick={() => send(q)}>
               {q}
@@ -186,6 +222,7 @@ export function Chat() {
         />
         <button disabled={busy || !draft.trim()}>Send</button>
       </form>
+      <Voice draft={type} reply={messages.at(-1)?.reply ?? ""} busy={busy} />
     </section>
   );
 }

@@ -142,6 +142,32 @@ export function commerceRoutes(db: Pool) {
       await Promise.all(rows.rows.map((row) => track(db, owner, row.id))),
     );
   });
+  router.get("/orders/:orderId/events", async (req, res) => {
+    const { orderId } = orderInput.parse(req.params);
+    const owner = res.locals.owner;
+    let order = await track(db, owner, orderId);
+    res.set({
+      "Content-Type": "text/event-stream",
+      "Cache-Control": "no-store, no-transform",
+      "X-Accel-Buffering": "no",
+    });
+    let timer: ReturnType<typeof setTimeout>;
+    res.on("close", () => clearTimeout(timer));
+    const publish = () => {
+      if (res.destroyed) return;
+      res.write("data: " + JSON.stringify(order) + "\n\n");
+      if (["DELIVERED", "CANCELLED"].includes(order.status)) return res.end();
+      timer = setTimeout(async () => {
+        try {
+          order = await track(db, owner, orderId);
+          publish();
+        } catch {
+          res.end();
+        }
+      }, 5000);
+    };
+    publish();
+  });
   router.get("/orders/:orderId", async (req, res) => {
     res.json(
       await track(db, res.locals.owner, orderInput.parse(req.params).orderId),

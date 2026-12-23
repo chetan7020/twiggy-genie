@@ -83,3 +83,9 @@ Use [LLM Gateway](https://docs.langchain.com/langsmith/llm-gateway) through the 
 [LangSmith tracing](https://docs.langchain.com/langsmith/trace-with-langchain) groups agent runs with a random conversation ID. The browser tool trace also covers approval actions outside the model loop. Compare model variants with offline evaluations on the same intents and retain reproducible local checks for deterministic safety rules.
 
 Keep Twiggy's single MCP endpoint direct. [Tool Gateway](https://docs.langchain.com/langsmith/tool-gateway) would add value for shared tool policies across several servers. Before adopting it, map external identities to Twiggy profiles and verify isolation with two users. Never replace the competition bearer contract with shared workspace credentials.
+
+## Order updates and preferences
+
+React opens GET /api/orders/:orderId/events for the newest active order. The session resolves its owner before the first event. The server uses the same owner-scoped tracking transaction as the MCP tool. It sends a snapshot every five seconds and releases the timer on disconnect. This design costs one read transaction per active stream per interval. A larger service could distribute order events to subscribers from a shared queue.
+
+The host resolves “my usual” from non-cancelled order snapshots for the current web profile and city, breaking frequency ties by recency. It passes the restaurant to get_menu and only suggests an eligible matching dish. A separate selection creates a new cart preview. Voice recognition fills the same text input and requires Send. Common Hinglish commands are translated before routing. Only the original reply can grant consent.

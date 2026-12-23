@@ -34,7 +34,7 @@ const input = z.strictObject({
   message: z.string().trim().min(1).max(700),
   turn: z.uuid().optional(),
 });
-const yes = /^(yes|yes please|confirm|haan|ha|हाँ)[.!]?$/i;
+export const yes = /^(yes|yes please|confirm|haan|ha|हाँ)[.!]?$/i;
 const no = /^(no|no thanks|stop|never mind|nahi)[.!]?$/i;
 function summary(p: Preview) {
   return (
@@ -190,6 +190,28 @@ async function respond(
   }
   if (choice) return "Which dish would you like to see first?";
   s.options = [];
+  if (/^(?:show |get |order )?my usual[.!?]?$/i.test(message)) {
+    const { rows } = await db.query(
+      `select item->>'dish_id' as dish, item->>'restaurant_id' as restaurant
+       from orders o join profiles p on p.id=o.owner_id
+       cross join lateral jsonb_array_elements(o.snapshot->'items') item
+       where p.subject=$1 and o.status <> 'CANCELLED' and o.snapshot->>'city'=p.city
+       group by 1,2 order by count(*) desc, max(o.placed_at) desc, 1 limit 1`,
+      ["web:" + s.uid],
+    );
+    if (!rows.length)
+      return "No past orders in this city yet. What would you like to try?";
+    const menu = results.parse(
+      await call("get_menu", { restaurantId: rows[0].restaurant }),
+    );
+    const items = menu.items.filter((dish) => dish.dishId === rows[0].dish);
+    if (!items.length)
+      return "Your usual is unavailable with your current preferences. What else sounds good?";
+    return (
+      "Based on your previous orders here:\n" +
+      presentOptions(s, { ...menu, items }, message, 1)
+    );
+  }
   const count = servings(message);
   if (count < 1 || count > 99)
     return "How many servings would you like, from 1 to 99?";
@@ -337,7 +359,7 @@ async function local(
         : /light|healthy/.test(text)
           ? "Healthy"
           : undefined;
-    const price = text.match(/under\s*₹?\s*(\d+)/)?.[1];
+    const price = text.match(/under\s*₹?\s*(\d+)\b(?!\s*min)/)?.[1];
     const eta = text.match(/(\d+)\s*min/)?.[1];
     const jain = /\bjain\b/.test(text);
     if (jain && p.diet !== "jain")
@@ -351,14 +373,14 @@ async function local(
       !text.includes("spicy")
     )
       return "What dish or budget do you have in mind?";
-    const ceiling = Math.min(p.budget, price ? Number(price) - 1 : p.budget);
+    const ceiling = constrainSearch({}, message, p).priceBelowRupees;
     const data = results.parse(
       await call("search_restaurants", {
         query: query ?? "",
         ...(cuisine ? { cuisine } : {}),
         minSpice: text.includes("spicy") ? 3 : 0,
         veg: /\bveg(etarian)?\b/.test(text),
-        priceBelowRupees: Math.floor(ceiling / s.quantity) + 1,
+        priceBelowRupees: ceiling,
         ...(eta ? { maxEtaMinutes: Number(eta) } : {}),
       }),
     );
@@ -380,9 +402,29 @@ async function local(
   return cart.items.length ? review() : "Your cart is empty.";
 }
 
+function translateCommand(text: string) {
+  if (/^(mera )?cart dikhao[.!]?$/i.test(text)) return "show my cart";
+  if (/^(isko )?do kar do[.!]?$/i.test(text)) return "make it two";
+  if (/^order (kaha|kahan) hai[?]?$/i.test(text)) return "track my order";
+  if (/^mera usual[.!]?$/i.test(text)) return "my usual";
+  return text
+    .replace(/^mujhe +/i, "")
+    .replace(/ +(dikhao|chahiye)$/i, "")
+    .replace(/₹?(\d+) (?:rupaye )?se kam\b/gi, "under ₹$1")
+    .replace(/\b(teekha|tikha|teekhi)\b/gi, "spicy")
+    .replace(
+      /\b(bina|bagair) (peanuts?|dairy|soy|gluten|egg)\b/gi,
+      "without $2",
+    )
+    .replace(/^(\d+) (?:number )?add karo$/i, "add $1");
+}
+
 export function genie(db: Pool, origin: string): RequestHandler {
   return async (req, res) => {
-    const { message, turn } = input.parse(req.body);
+    const { message: original, turn } = input.parse(req.body);
+    const translated = translateCommand(original);
+    // Translation cannot turn a longer sentence into consent.
+    const message = yes.test(translated) ? original : translated;
     const uid = res.locals.uid;
     const p = await profile(db, uid);
     if (!p) {
@@ -480,7 +522,7 @@ export function genie(db: Pool, origin: string): RequestHandler {
         signal,
       );
       signal.throwIfAborted();
-      state.history = [...state.history, message, text.slice(0, 2000)].slice(
+      state.history = [...state.history, original, text.slice(0, 2000)].slice(
         -12,
       );
       const next = await saveTurn(db, state);

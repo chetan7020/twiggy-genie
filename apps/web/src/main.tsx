@@ -256,7 +256,6 @@ function useBasket() {
     queryKey: ["orders"],
     queryFn: () => request<Order[]>("orders"),
     refetchInterval: open ? 5000 : false,
-    enabled: open,
   });
   function reset() {
     setPreview(undefined);
@@ -411,6 +410,7 @@ function useBasket() {
   );
   return {
     panel,
+    latest: orders.data?.[0],
     add: (id: string) =>
       change(
         id,
@@ -436,7 +436,7 @@ function Discover({ p }: { p: Profile }) {
       <h1>
         What's <em>cooking?</em>
       </h1>
-      <Chat />
+      <Chat order={basket.latest} />
       <form
         className="filters"
         onSubmit={(e) => {

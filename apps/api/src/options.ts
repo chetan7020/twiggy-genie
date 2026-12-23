@@ -15,15 +15,13 @@ export function servings(message: string) {
 export function constrainSearch(args: unknown, message: string, p: Profile) {
   const q = search.parse(args);
   const count = servings(message);
-  const cap = message.match(
-    /\b(?:under|below|less than)\s*(?:₹|rs\.?)?\s*(\d+)/i,
+  const caps = message.matchAll(
+    /\b(?:under|below|less than)\s*(?:₹|rs\.?)?\s*(\d+)\b(?!\s*(?:min|hour))/gi,
   );
   const eta = message.match(/\b(?:within|in|under)\s+(\d+)\s*min/i);
   const maxTotal = Math.min(
     p.budget,
-    cap && !/^\s*min/i.test(message.slice(cap.index! + cap[0].length))
-      ? Number(cap[1]) - 1
-      : p.budget,
+    ...Array.from(caps, (match) => Number(match[1]) - 1),
   );
   const price = Math.floor(maxTotal / count) + 1;
   const cuisine = /\bdesserts?\b/i.test(message)

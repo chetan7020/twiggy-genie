@@ -166,12 +166,20 @@ Only add `--publish` to create a new dataset and experiment in your LangSmith ac
 
 See [DEPLOYMENT.md](DEPLOYMENT.md) for the release checklist.
 
+## Try the chat features
+
+- Try “mujhe paneer dikhao”, “1 add karo”, “do kar do”, then review the new total. “Haan” confirms a pending preview. Hinglish support covers common commands and replies can be in English.
+- After placing a simulated order, watch its status in chat. The latest order streams through authenticated server-sent events every five seconds until delivery or cancellation.
+- Ask for “my usual” in a fresh conversation. Genie suggests one serving of the most frequently ordered dish in your current city, excludes cancelled orders and checks the current menu before showing it.
+- In a browser with speech recognition, choose Use mic, review the draft and press Send. Read aloud plays the latest reply where speech synthesis is supported. Browser speech processing may use the browser vendor’s servers.
+- The 100 additional deterministic checks in constraints.test.ts cover 60 group price and time combinations, 35 allergen phrases and five ambiguous approval replies. They are separate from the 40 live evaluation cases above. The recorded live scores predate these additions.
+
 ## Status and AI usage
 
 - Deployed on Render and Neon — React discovery and cart, email login, profiles, evaluation tokens, eight required tools, checkout, cancellation and simulated delivery.
-- Verified locally — 35 Vitest tests with PostgreSQL, including an SDK client over Streamable HTTP. A separate mobile browser smoke test covered sign-up, search, quantity changes, preview, placement, cancellation and sign-in.
+- Verified locally — 135 Vitest tests with PostgreSQL, including an SDK client over Streamable HTTP. A separate mobile browser smoke test covered sign-up, search, quantity changes, preview, placement, cancellation and sign-in.
 - Chat verification — mobile browser ordering and cancellation in local mode. A simulated streaming provider exercised LangChain tool selection, MCP search, cart edits, preview and human-gated placement. The test verifies direct and gateway HTTP paths against a local mock. A real Groq search and its LangSmith trace were verified separately. These tests are separate from the competition intent benchmark.
-- Pending — broader adversarial checks, optional experiment publishing, an interactive MCP Inspector walkthrough and submission review.
-- Codex assisted with architecture research, database design, implementation, documentation, PostgreSQL checkpoints, MCP adapter adoption, evaluation code, deployment, live SDK verification and test execution. Codex also ran the live benchmark, audited the refusal scoring and helped implement and test the recommendation and clarification fixes.
+- Pending — broader live adversarial checks, optional experiment publishing, an interactive MCP Inspector walkthrough and submission review.
+- Codex assisted with architecture research, database design, implementation, documentation, PostgreSQL checkpoints, MCP adapter adoption, evaluation code, deployment, live SDK verification and test execution. Codex helped add order events, history suggestions, voice and Hinglish controls. Codex also ran the live benchmark, audited the refusal scoring and helped implement and test the recommendation and clarification fixes.
 
 See [architecture](ARCHITECTURE.md) for assumptions and trade-offs.

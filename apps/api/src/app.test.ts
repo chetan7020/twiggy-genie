@@ -365,14 +365,14 @@ test("chat uses authenticated MCP, edits quantities and consumes each approval o
   try {
     const user = await webUser(),
       other = await webUser();
-    const find = await chat(user, "paneer");
+    const find = await chat(user, "mujhe paneer dikhao");
     expect(find.events).toContainEqual({
       type: "tool",
       name: "search_restaurants",
     });
     const add = await chat(user, "add 1", find.turn);
     expect(add.text).toContain("Reply yes");
-    const two = await chat(user, "make it two", add.turn);
+    const two = await chat(user, "do kar do", add.turn);
     expect(two.text).toContain("2 ×");
     expect(
       (await post("/api/chat", { message: "yes", turn: add.turn }, user))
@@ -396,10 +396,30 @@ test("chat uses authenticated MCP, edits quantities and consumes each approval o
     ).toBe(409);
     const placed = await chat(user, "yes", confirm.turn);
     expect(placed.text).toContain("Order placed");
-    const track = await chat(user, "track my order", placed.turn);
+    const streamUrl =
+      origin +
+      "/api/orders/" +
+      placed.text.split("Order ID ")[1].split("\n")[0] +
+      "/events";
+    expect(
+      (await fetch(streamUrl, { headers: { cookie: other } })).status,
+    ).toBe(404);
+    const stream = await fetch(streamUrl, { headers: { cookie: user } });
+    expect(stream.headers.get("content-type")).toContain("text/event-stream");
+    const reader = stream
+      .body!.pipeThrough(new TextDecoderStream())
+      .getReader();
+    expect((await reader.read()).value).toContain("PLACED");
+    await reader.cancel();
+    expect((await chat(other, "My usual")).text).toContain("No past orders");
+    expect((await chat(user, "mera usual")).text).toContain(
+      "Based on your previous orders",
+    );
+    const track = await chat(user, "order kahan hai?", placed.turn);
     expect(track.text).toContain("PLACED");
     const cancel = await chat(user, "cancel it", track.turn);
     expect((await chat(user, "yes", cancel.turn)).text).toContain("cancelled");
+    expect((await chat(user, "My usual")).text).toContain("No past orders");
     expect(
       (
         await db.query(
