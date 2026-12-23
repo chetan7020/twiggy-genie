@@ -1,4 +1,4 @@
-import type { Pool } from "pg";
+import type { Pool, PoolClient } from "pg";
 import { results, search, type Profile } from "@twiggy/shared";
 import type { z } from "zod";
 // Mean of the 20 supplied restaurant coordinates per city, used for estimates only.
@@ -11,7 +11,7 @@ const centre = {
   Hyderabad: [17.38923, 78.48036],
 };
 export async function discover(
-  db: Pool,
+  db: Pool | PoolClient,
   profile: Profile,
   filters: z.infer<typeof search>,
   restaurantId?: string,

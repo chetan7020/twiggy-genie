@@ -29,6 +29,13 @@
       "when": 1797932450139,
       "tag": "0003_genie_threads",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1798016866584,
+      "tag": "0004_group_invites",
+      "breakpoints": true
     }
   ]
 }

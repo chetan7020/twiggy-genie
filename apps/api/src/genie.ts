@@ -24,6 +24,7 @@ import {
 } from "@twiggy/shared";
 import { chatToken, profile } from "./auth.js";
 import { knownError } from "./commerce.js";
+import { mealSuggestion } from "./suggestions.js";
 
 type Emit = (event: object) => void;
 type Call = (
@@ -210,6 +211,22 @@ async function respond(
     return (
       "Based on your previous orders here:\n" +
       presentOptions(s, { ...menu, items }, message, 1)
+    );
+  }
+  if (/^(?:suggest food for now|what should i eat now)[.!?]?$/i.test(message)) {
+    const { meal, cuisine } = mealSuggestion();
+    let matches = results.parse(
+      await call("search_restaurants", { cuisine, limit: 6 }),
+    );
+    if (!matches.items.length)
+      matches = results.parse(await call("search_restaurants", { limit: 6 }));
+    return (
+      "Suggestions for your " +
+      meal +
+      " in " +
+      p.city +
+      ":\n" +
+      presentOptions(s, matches, message, 1)
     );
   }
   const count = servings(message);

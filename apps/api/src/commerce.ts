@@ -43,7 +43,7 @@ async function current(db: PoolClient, owner: string) {
     )
   ).rows[0];
 }
-async function readCart(db: PoolClient, owner: string): Promise<Cart> {
+export async function readCart(db: PoolClient, owner: string): Promise<Cart> {
   const c = await current(db, owner);
   if (!c) return { items: [], restaurantId: null, total: 0, version: 0 };
   const items = (

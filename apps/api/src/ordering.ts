@@ -16,6 +16,7 @@ import {
 import { edit, view, review, submit, track, knownError } from "./commerce.js";
 import { profile } from "./auth.js";
 import { discover } from "./discover.js";
+import { shareCart, closeGroup, groupMenu, contribute } from "./groups.js";
 
 async function safe(fn: () => Promise<Record<string, unknown>>) {
   try {
@@ -112,6 +113,27 @@ export function commerceRoutes(db: Pool) {
     const p = await profile(db, res.locals.uid);
     if (!p) throw Error("NOT_FOUND");
     res.json(await discover(db, p, search.parse({ limit: 30 }), restaurantId));
+  });
+  router.post("/cart/share", async (_, res) => {
+    res.json(await shareCart(db, res.locals.owner));
+  });
+  router.delete("/cart/share", async (_, res) => {
+    res.json(await closeGroup(db, res.locals.owner));
+  });
+  const groupToken = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
+  router.post("/groups/menu", async (req, res) => {
+    const { token } = z.strictObject({ token: groupToken }).parse(req.body);
+    res.json(await groupMenu(db, res.locals.owner, token));
+  });
+  router.post("/groups/add", async (req, res) => {
+    const { token, dishId, version } = z
+      .strictObject({
+        token: groupToken,
+        dishId: editCart.shape.dishId,
+        version: z.int().nonnegative(),
+      })
+      .parse(req.body);
+    res.json(await contribute(db, res.locals.owner, token, dishId, version));
   });
   router.get("/cart", async (_, res) => {
     res.json(await view(db, res.locals.owner));

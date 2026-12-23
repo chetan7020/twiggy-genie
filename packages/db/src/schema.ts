@@ -234,3 +234,12 @@ export const conversations = pgTable(
     index("genie_subject").on(t.subject),
   ],
 );
+
+// An invite delegates additions to one active cart, never ownership or checkout.
+export const groupInvites = pgTable("group_invites", {
+  cart_id: uuid()
+    .primaryKey()
+    .references(() => carts.id),
+  digest: text().unique().notNull(),
+  expires_at: instant(),
+});

@@ -183,6 +183,7 @@ export function Chat({ order }: { order?: Order }) {
             "Spicy under ₹300 in 30 minutes",
             "Show my cart",
             "My usual",
+            "What should I eat now?",
             "₹300 se kam teekha paneer dikhao",
           ].map((q) => (
             <button key={q} onClick={() => send(q)}>

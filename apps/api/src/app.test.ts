@@ -2,7 +2,7 @@ import { saver } from "./memory.js";
 import { beforeAll, afterAll, expect, test } from "vitest";
 import { Pool } from "pg";
 import { createServer } from "node:http";
-import { randomBytes, randomUUID } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { once } from "node:events";
 import {
   Client,
@@ -718,4 +718,164 @@ test("selection numbers cannot be replayed as new cart commands", async () => {
   expect(added.text).toContain("2 ×");
   const stale = await chat(user, "add 1", added.turn);
   expect(stale.events.filter((e) => e.type === "tool")).toHaveLength(0);
+});
+
+test("group invites delegate safe additions without delegating checkout or cart ownership", async () => {
+  const host = await webUser();
+  const friend = await webUser();
+  const get = (path: string, cookie: string) =>
+    fetch(origin + path, { headers: { cookie } });
+  const dish = results.parse(
+    await (await get("/api/dishes?query=paneer", host)).json(),
+  ).items[0];
+  const first = cartResult.parse(
+    await (
+      await post("/api/cart/items/" + dish.dishId, { quantity: 1 }, host, "PUT")
+    ).json(),
+  );
+  const preview = previewResult.parse(
+    await (await post("/api/previews", {}, host)).json(),
+  );
+  const { token } = await (await post("/api/cart/share", {}, host)).json();
+  expect((await post("/api/groups/menu", { token })).status).toBe(401);
+  const data = await (await post("/api/groups/menu", { token }, friend)).json();
+  expect(data.cart).toEqual(first);
+  expect(data.menu).toContainEqual(
+    expect.objectContaining({ dishId: dish.dishId }),
+  );
+  expect(data).not.toHaveProperty("ownerId");
+  expect(data).not.toHaveProperty("address");
+
+  // Only one of two overlapping requests for the same version can add a serving.
+  const body = { token, dishId: dish.dishId, version: first.version };
+  const adds = await Promise.all([
+    post("/api/groups/add", body, friend),
+    post("/api/groups/add", body, friend),
+  ]);
+  expect(adds.map((r) => r.status).sort()).toEqual([200, 409]);
+  const after = cartResult.parse(await (await get("/api/cart", host)).json());
+  expect(after.items[0].quantity).toBe(2);
+  expect(after.version).toBe(first.version + 1);
+  expect(
+    cartResult.parse(await (await get("/api/cart", friend)).json()).items,
+  ).toEqual([]);
+  expect(
+    (
+      await post(
+        "/api/orders",
+        { confirmationId: preview.confirmationId },
+        friend,
+      )
+    ).status,
+  ).toBe(404);
+  expect(
+    (
+      await post(
+        "/api/orders",
+        { confirmationId: preview.confirmationId },
+        host,
+      )
+    ).status,
+  ).toBe(409);
+
+  // A guest cannot bypass their current profile by posting a dish directly.
+  const disallowed = dish.allergens[0];
+  const guestProfile = {
+    ...profile,
+    address: "Demo road",
+    lat: null,
+    lng: null,
+    budget: 5000,
+  };
+  await post("/api/profile", { ...guestProfile, budget: 1 }, friend, "PUT");
+  expect(
+    (await post("/api/groups/add", { ...body, version: after.version }, friend))
+      .status,
+  ).toBe(409);
+  await post("/api/profile", { ...guestProfile, city: "Delhi" }, friend, "PUT");
+  expect((await post("/api/groups/menu", { token }, friend)).status).toBe(409);
+  if (disallowed) {
+    await post(
+      "/api/profile",
+      { ...guestProfile, allergens: [disallowed] },
+      friend,
+      "PUT",
+    );
+    const filtered = await (
+      await post("/api/groups/menu", { token }, friend)
+    ).json();
+    expect(
+      filtered.menu.some((d: { dishId: string }) => d.dishId === dish.dishId),
+    ).toBe(false);
+    expect(
+      (
+        await post(
+          "/api/groups/add",
+          { ...body, version: after.version },
+          friend,
+        )
+      ).status,
+    ).toBe(409);
+  }
+  await post("/api/profile", guestProfile, friend, "PUT");
+  expect(cartResult.parse(await (await get("/api/cart", host)).json())).toEqual(
+    after,
+  );
+  const next = await (await post("/api/cart/share", {}, host)).json();
+  expect((await post("/api/groups/menu", { token }, friend)).status).toBe(404);
+  expect((await post("/api/groups/menu", next, friend)).status).toBe(200);
+  await db.query(
+    "update group_invites set expires_at=clock_timestamp()-interval '1 second' where digest=$1",
+    [createHash("sha256").update(next.token).digest("hex")],
+  );
+  expect((await post("/api/groups/menu", next, friend)).status).toBe(404);
+  const revoked = await (await post("/api/cart/share", {}, host)).json();
+  expect((await post("/api/cart/share", {}, host, "DELETE")).status).toBe(200);
+  expect((await post("/api/groups/menu", revoked, friend)).status).toBe(404);
+  expect((await post("/api/groups/menu", next, friend)).status).toBe(404);
+
+  // Placement retires the invited cart regardless of whether the owner closes the link.
+  const last = await (await post("/api/cart/share", {}, host)).json();
+  const finalPreview = previewResult.parse(
+    await (await post("/api/previews", {}, host)).json(),
+  );
+  expect(
+    placementResult.parse(
+      await (
+        await post(
+          "/api/orders",
+          { confirmationId: finalPreview.confirmationId },
+          host,
+        )
+      ).json(),
+    ).order,
+  ).not.toBeNull();
+  expect((await post("/api/groups/menu", last, friend)).status).toBe(404);
+  expect(
+    (
+      await post(
+        "/api/groups/add",
+        { ...last, dishId: dish.dishId, version: after.version },
+        friend,
+      )
+    ).status,
+  ).toBe(404);
+});
+
+test("time-based suggestions use authenticated MCP and do not add or place items", async () => {
+  const user = await webUser();
+  const reply = await chat(user, "What should I eat now?");
+  expect(reply.text).toContain("Suggestions for your");
+  expect(reply.text).toContain("Which one?");
+  expect(reply.events).toContainEqual({
+    type: "tool",
+    name: "search_restaurants",
+  });
+  expect(
+    reply.events.some((e: { name?: string }) =>
+      ["add_to_cart", "place_order"].includes(e.name ?? ""),
+    ),
+  ).toBe(false);
+  const r = await fetch(origin + "/api/cart", { headers: { cookie: user } });
+  expect(cartResult.parse(await r.json()).items).toHaveLength(0);
 });

@@ -362,3 +362,12 @@ article button {
   font-size: 14px;
   padding: 4px 0;
 }
+.groupShare {
+  border-top: 1px solid var(--line);
+  padding-top: 8px;
+  margin: 12px 0;
+}
+.groupShare input {
+  width: 100%;
+  margin: 6px 0;
+}

@@ -1,5 +1,5 @@
 import { Chat } from "./Chat.js";
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { createRoot } from "react-dom/client";
 import {
   QueryClient,
@@ -248,15 +248,20 @@ function useBasket() {
   const [preview, setPreview] = useState<Preview>();
   const [second, setSecond] = useState<string>();
   const [error, fail] = useState("");
+  const [invite, setInvite] = useState("");
   const cart = useQuery({
     queryKey: ["cart"],
     queryFn: () => request<Cart>("cart"),
+    refetchInterval: open ? 5000 : false,
   });
   const orders = useQuery({
     queryKey: ["orders"],
     queryFn: () => request<Order[]>("orders"),
     refetchInterval: open ? 5000 : false,
   });
+  useEffect(() => {
+    if (cart.data && !cart.data.items.length) setInvite("");
+  }, [cart.data?.items.length]);
   function reset() {
     setPreview(undefined);
     setSecond(undefined);
@@ -350,6 +355,63 @@ function useBasket() {
           {!!data?.items.length && (
             <>
               <h3>Total ₹{data.total}</h3>
+              {!preview && (
+                <div className="groupShare">
+                  <button
+                    className="link"
+                    disabled={busy}
+                    onClick={() =>
+                      action.mutate(async () => {
+                        const result = await request<{ token: string }>(
+                          "cart/share",
+                          {},
+                        );
+                        setInvite(location.origin + "/#group=" + result.token);
+                      })
+                    }
+                  >
+                    {invite ? "Generate new invite" : "Invite friends"}
+                  </button>
+                  {invite && (
+                    <>
+                      <label>
+                        Share this link with signed-in friends in your city
+                        (valid for one hour)
+                        <input
+                          aria-label="Group order link"
+                          readOnly
+                          value={invite}
+                          onFocus={(e) => e.target.select()}
+                        />
+                      </label>
+                      <button
+                        className="link"
+                        onClick={() =>
+                          void navigator.clipboard
+                            .writeText(invite)
+                            .catch(() =>
+                              fail("Select and copy the invite link."),
+                            )
+                        }
+                      >
+                        Copy link
+                      </button>
+                    </>
+                  )}
+                  <button
+                    className="link"
+                    disabled={busy}
+                    onClick={() =>
+                      action.mutate(async () => {
+                        await request("cart/share", {}, "DELETE");
+                        setInvite("");
+                      })
+                    }
+                  >
+                    Close group
+                  </button>
+                </div>
+              )}
               {preview ? (
                 <>
                   <p>
@@ -359,7 +421,15 @@ function useBasket() {
                       ? "This exceeds ₹2,000. Confirm again to place the order."
                       : "Place this simulated order?"}
                   </p>
-                  <button disabled={busy} onClick={confirm}>
+                  {cart.data?.version !== preview.version && (
+                    <p role="status">
+                      Your cart changed. Return to the cart and preview again.
+                    </p>
+                  )}
+                  <button
+                    disabled={busy || cart.data?.version !== preview.version}
+                    onClick={confirm}
+                  >
                     {second ? "Yes, confirm again" : "Yes, place order"}
                   </button>
                   <button className="link" disabled={busy} onClick={reset}>
@@ -545,7 +615,111 @@ function Discover({ p }: { p: Profile }) {
     </main>
   );
 }
+function GroupOrder({ token, exit }: { token: string; exit: () => void }) {
+  const query = useQuery({
+    queryKey: ["group", token],
+    queryFn: () =>
+      request<{ cart: Cart; menu: Results["items"] }>("groups/menu", { token }),
+    refetchInterval: 5000,
+  });
+  const add = useMutation({
+    mutationFn: (dishId: string) =>
+      request("groups/add", {
+        token,
+        dishId,
+        version: query.data!.cart.version,
+      }),
+    onSettled: () => query.refetch(),
+  });
+  return (
+    <main>
+      <button className="link" onClick={exit}>
+        ← My own order
+      </button>
+      <h1>
+        Group <em>order</em>
+      </h1>
+      <p>
+        Add a serving to the shared cart. The host reviews and places the order.
+      </p>
+      {query.isPending ? (
+        <p>Opening invite…</p>
+      ) : query.error ? (
+        <p role="alert">
+          This group is unavailable, expired, or in a different city.
+        </p>
+      ) : (
+        query.data && (
+          <>
+            <section className="panel">
+              <h2>Shared cart · ₹{query.data.cart.total}</h2>
+              {query.data.cart.items.map((item) => (
+                <div className="line" key={item.dishId}>
+                  <span>
+                    {item.name} × {item.quantity}
+                  </span>
+                  <b>₹{item.price * item.quantity}</b>
+                </div>
+              ))}
+            </section>
+            <h2>Available dishes</h2>
+            {add.error && (
+              <p role="alert">
+                {add.error.message.replaceAll("_", " ")}. Refresh and try
+                another item.
+              </p>
+            )}
+            {add.isSuccess && <p role="status">Added to the group cart.</p>}
+            {!query.data.menu.length && (
+              <p>
+                No more dishes match the shared budget and your preferences.
+              </p>
+            )}
+            <div className="grid">
+              {query.data.menu.map((d) => (
+                <article key={d.dishId}>
+                  <small>
+                    {d.cuisine} · {d.vegType}
+                  </small>
+                  <h3>{d.dish}</h3>
+                  <div>{d.restaurant}</div>
+                  <p>
+                    {d.allergens.length
+                      ? "Contains " + d.allergens.join(", ")
+                      : "No listed allergens"}
+                  </p>
+                  <footer>
+                    <b>₹{d.price}</b>
+                    <button
+                      disabled={add.isPending}
+                      onClick={() => add.mutate(d.dishId)}
+                    >
+                      Add to group
+                    </button>
+                  </footer>
+                </article>
+              ))}
+            </div>
+          </>
+        )
+      )}
+    </main>
+  );
+}
 function App() {
+  const [group, setGroup] = useState(
+    () => location.hash.match(/^#group=([A-Za-z0-9_-]{43})$/)?.[1],
+  );
+  useEffect(() => {
+    const change = () =>
+      setGroup(location.hash.match(/^#group=([A-Za-z0-9_-]{43})$/)?.[1]);
+    window.addEventListener("hashchange", change);
+    return () => window.removeEventListener("hashchange", change);
+  }, []);
+  function exitGroup() {
+    history.replaceState(null, "", location.pathname + location.search);
+    setGroup(undefined);
+  }
   const [edit, set] = useState(false);
   const { data, isPending, error } = useQuery({
     queryKey: ["profile"],
@@ -590,6 +764,8 @@ function App() {
         <Login />
       ) : edit || !data.profile ? (
         <Preferences p={data.profile} close={() => set(false)} />
+      ) : group ? (
+        <GroupOrder token={group} exit={exitGroup} />
       ) : (
         <Discover p={data.profile} />
       )}

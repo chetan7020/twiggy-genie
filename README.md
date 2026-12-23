@@ -183,15 +183,17 @@ See [DEPLOYMENT.md](DEPLOYMENT.md) for the release checklist.
 - Try “mujhe paneer dikhao”, “1 add karo”, “do kar do”, then review the new total. “Haan” confirms a pending preview. Hinglish support covers common commands and replies can be in English.
 - After placing a simulated order, watch its status in chat. The latest order streams through authenticated server-sent events every five seconds until delivery or cancellation.
 - Ask for “my usual” in a fresh conversation. Genie suggests one serving of the most frequently ordered dish in your current city, excludes cancelled orders and checks the current menu before showing it.
+- Group order: add a dish to your cart and choose Invite friends. Share the one-hour link with someone in the same city. They sign in, open the shared cart and add eligible dishes. Each addition rechecks the host's full budget and both users' current dietary and allergy preferences. The host owns the cart and must preview and confirm the final amount. Generating a new link or closing the group invalidates the old link.
+- Ask “What should I eat now?” for meal suggestions based on Indian local time. The host looks up eligible dishes using the existing MCP search tool and uses a broader search if the suggested cuisine has no matches.
 - In a browser with speech recognition, choose Use mic, review the draft and press Send. Read aloud plays the latest reply where speech synthesis is supported. Browser speech processing may use the browser vendor’s servers.
 - The 100 additional deterministic checks in constraints.test.ts cover 60 group price and time combinations, 35 allergen phrases and five ambiguous approval replies. They are separate from the 40 live evaluation cases above. The recorded live scores predate these additions.
 
 ## Status and AI usage
 
 - Deployed on Render and Neon — React discovery and cart, email login, profiles, evaluation tokens, eight required tools, checkout, cancellation and simulated delivery.
-- Verified locally — 135 Vitest tests with PostgreSQL, including an SDK client over Streamable HTTP. A separate mobile browser smoke test covered sign-up, search, quantity changes, preview, placement, cancellation and sign-in.
+- Verified locally — 142 Vitest tests with PostgreSQL, including an SDK client over Streamable HTTP. A separate mobile browser smoke test covered sign-up, search, quantity changes, preview, placement, cancellation and sign-in.
 - Chat verification — mobile browser ordering and cancellation in local mode. A simulated streaming provider exercised LangChain tool selection, MCP search, cart edits, preview and human-gated placement. The test verifies direct and gateway HTTP paths against a local mock. A real Groq search and its LangSmith trace were verified separately. These tests are separate from the competition intent benchmark.
 - Pending — broader live adversarial checks, optional experiment publishing, an interactive MCP Inspector walkthrough and submission review.
-- Codex assisted with architecture research, database design, implementation, documentation, PostgreSQL checkpoints, MCP adapter adoption, evaluation code, deployment, live SDK verification and test execution. Codex helped add order events, history suggestions, voice and Hinglish controls. Codex also ran the live benchmark, audited the refusal scoring and helped implement and test the recommendation and clarification fixes.
+- Codex assisted with architecture research, database design, implementation, documentation, PostgreSQL checkpoints, MCP adapter adoption, evaluation code, deployment, live SDK verification and test execution. Codex helped add order events, history suggestions, voice and Hinglish controls, group ordering and time-based suggestions. Codex also ran the live benchmark, audited the refusal scoring and helped implement and test the recommendation and clarification fixes.
 
 See [architecture](ARCHITECTURE.md) for assumptions and trade-offs.
